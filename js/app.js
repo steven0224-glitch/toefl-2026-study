@@ -117,13 +117,18 @@
       el('span', { class: 'tag ' + (S.streak.history[Store.today()] ? 'ok' : ''),
         text: S.streak.history[Store.today()] ? '오늘 ' + S.streak.history[Store.today()] + '건' : '오늘 미완' })
     ]));
+    /* 이번 주 일·월···토 — 아직 오지 않은 날은 흐리게 */
     var wk = el('div', { class: 'wk' });
     var now = new Date();
-    for (var d = 6; d >= 0; d--) {
-      var dt = new Date(now.getTime() - d * 86400000);
+    var sun = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+    for (var d = 0; d < 7; d++) {
+      var dt = new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + d);
       var key = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-      var done = !!S.streak.history[key];
-      wk.appendChild(el('div', { class: 'd' + (done ? ' done' : '') + (d === 0 ? ' today' : ''), text: '일월화수목금토'[dt.getDay()] }));
+      wk.appendChild(el('div', {
+        class: 'd' + (S.streak.history[key] ? ' done' : '') + (d === now.getDay() ? ' today' : '') +
+          (d > now.getDay() ? ' fut' : ''),
+        text: '일월화수목금토'[d]
+      }));
     }
     streakCard.appendChild(wk);
     body.appendChild(streakCard);
@@ -875,7 +880,9 @@
     /* (a) 카드 x/width 일치 + 세로 간격 == --gap */
     var gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap'));
     var pad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pad'));
-    var cards = [].slice.call(page.querySelectorAll(':scope > .card, :scope > div > .card'))
+    /* grid2 래퍼도 블록으로 센다 — 자식 카드는 제외. 래퍼를 빼면
+       "grid2 다음 카드의 윗 여백" 같은 실제 결함을 측정 밖으로 놓친다 */
+    var cards = [].slice.call(page.querySelectorAll(':scope > .card, :scope > div > .card, :scope > div > .grid2'))
       .filter(function (c) { return c.offsetParent !== null && c.parentElement.className.indexOf('grid2') < 0; });
     for (var i = 0; i < cards.length; i++) {
       var r = cards[i].getBoundingClientRect();
@@ -889,6 +896,7 @@
           if (Math.abs(g - gap) > TOL) fails.push({ sel: name + ' card[' + i + '] gap', expect: gap, got: Math.round(g * 10) / 10 });
         }
       }
+      if (!cards[i].classList.contains('card')) continue;   // 래퍼는 정렬·간격만 본다
       /* (b) 카드 가로 패딩은 변형과 무관하게 항상 동일해야 한다 */
       var kid = cards[i].firstElementChild;
       if (kid && kid.offsetParent !== null && getComputedStyle(kid).position !== 'absolute') {

@@ -93,7 +93,9 @@ ul,ol{padding-left:20px}
 .label{font-size:var(--f11);letter-spacing:2px;text-transform:uppercase;color:var(--ink-3);font-weight:600}
 .meta{font-size:var(--f12);color:var(--ink-3)}
 .hint{font-size:var(--f13);color:var(--ink-2);line-height:1.65}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+/* 자식 카드의 margin-bottom 을 죽이므로 래퍼가 카드와 같은 아래 간격을 진다 */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-bottom:var(--gap)}
+.grid2:last-child{margin-bottom:0}
 .grid2 > .card{margin-bottom:0}
 @media (max-width:420px){.grid2{grid-template-columns:1fr}}
 .row{display:flex;align-items:center;gap:8px}
@@ -324,6 +326,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   display:flex;align-items:center;justify-content:center;font-size:var(--f11);font-weight:600;color:var(--ink-3)}
 .wk .d.done{background:var(--ok);color:#fff;border-color:transparent}
 .wk .d.today{border-color:var(--acc);border-width:2px;color:var(--acc)}
+.wk .d.fut{opacity:.45}
 
 /* ===== motion ===== */
 /* 드릴·단어장은 문항 단위로 DOM을 갈아끼우므로 카드 등장에만 페이드를 준다.
