@@ -911,6 +911,21 @@
         fails.push({ sel: name + ' card[' + i + '] padTop', expect: pad + ' or ' + padTight, got: pt });
     }
 
+    /* (b3) 폼 컨트롤은 카드 콘텐츠 폭을 넘지 않는다 — 네이티브 위젯의 내재 너비가
+       width:100% 를 이기는 경우가 있다(iOS date). 기기에서 프로브를 돌려야 잡힌다 */
+    cards.forEach(function (c) {
+      if (!c.classList.contains('card')) return;
+      var cr = c.getBoundingClientRect();
+      [].slice.call(c.querySelectorAll('input, select, textarea')).forEach(function (f) {
+        if (f.offsetParent === null || f.type === 'checkbox') return;
+        var fr = f.getBoundingClientRect();
+        if (fr.right > cr.right - pad + TOL || fr.left < cr.left + pad - TOL)
+          fails.push({ sel: name + ' ' + f.tagName.toLowerCase() + '[' + (f.type || '') + '] 카드 이탈',
+            expect: Math.round(cr.left + pad) + '~' + Math.round(cr.right - pad),
+            got: Math.round(fr.left) + '~' + Math.round(fr.right) });
+      });
+    });
+
     /* (c) 탭 타깃 */
     var tap = [].slice.call(page.querySelectorAll('button, .opt, .chip, select, input[type=range]'));
     tap.forEach(function (b) {
