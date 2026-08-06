@@ -198,8 +198,12 @@
             tailT = setTimeout(finishRec, 600);
           } });
         }
-        if (Eng.Rec.supported()) Eng.Rec.start(function () { play(); });
-        else play();
+        if (Eng.Rec.supported()) {
+          Eng.Rec.start(function (e) {
+            if (e) state.textContent = '마이크를 쓸 수 없어 녹음 없이 진행합니다 — 동시에 말하세요';
+            play();
+          });
+        } else play();
       }
     });
     head.appendChild(goBtn);
@@ -209,7 +213,7 @@
     if (ctx.onCleanup) ctx.onCleanup(function () { clearTimeout(tailT); });
 
     function finishRec() {
-      state.textContent = '완료 — 내 녹음과 원음을 비교하세요';
+      state.textContent = Eng.Rec.active() ? '완료 — 내 녹음과 원음을 비교하세요' : '완료 — 자기평가로 판정하세요';
       goBtn.disabled = false;
       goBtn.textContent = '▶  다시 쉐도잉';
       if (Eng.Rec.active()) {
