@@ -365,9 +365,9 @@
       var acc = el('div', { class: 'acc' + (w.n === curWeek ? ' on' : '') });
       var head2 = el('button', { class: 'ah', onclick: function () { acc.classList.toggle('on'); } }, [
         el('span', { class: 'tag ' + (wdone === w.tasks.length ? 'ok' : ''), style: 'min-width:52px;justify-content:center', text: w.n + '주차' }),
-        el('span', {}, [el('span', { text: w.title }),
+        el('span', { class: 'lt' }, [el('span', { text: w.title }),
           el('span', { class: 'meta', style: 'display:block', text: w.phase })]),
-        el('span', { class: 'rt num', style: 'margin-left:auto', text: wdone + '/' + w.tasks.length }),
+        el('span', { class: 'rt num', text: wdone + '/' + w.tasks.length }),
         el('span', { class: 'chev', text: '›' })
       ]);
       var bodyA = el('div', { class: 'ab' });

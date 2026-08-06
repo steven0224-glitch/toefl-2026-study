@@ -200,7 +200,7 @@
       pc.appendChild(el('button', {
         class: 'lrow', style: 'width:100%', onclick: function () { goSec(k); }
       }, [
-        el('span', { class: 'tag ' + S2.cls, style: 'min-width:52px;justify-content:center', text: S2.ko }),
+        el('span', { class: 'tag ' + S2.cls, style: 'width:56px;justify-content:center', text: S2.ko }),
         el('div', { class: 'lt' }, el('div', { class: 'bar ' + S2.cls, style: 'margin-top:4px' }, el('i', { style: 'width:' + pr.pct + '%' }))),
         el('div', { class: 'rt num', text: pr.done + '/' + pr.total })
       ]));
@@ -558,7 +558,7 @@
     ['reading', 'listening', 'writing', 'speaking'].forEach(function (k) {
       var E = window.EXAM.sections[k];
       sc.appendChild(el('button', { class: 'lrow', style: 'width:100%', onclick: function () { Mock.startSection(k); } }, [
-        el('span', { class: 'tag ' + E.cls, style: 'min-width:52px;justify-content:center', text: E.ko }),
+        el('span', { class: 'tag ' + E.cls, style: 'width:56px;justify-content:center', text: E.ko }),
         el('div', { class: 'lt' }, [el('b', { text: E.time }), el('span', { text: E.adaptive ? 'MST 적응형' : '선형' })]),
         el('span', { class: 'chev', text: '›' })
       ]));
@@ -667,7 +667,7 @@
       });
       s.addEventListener('change', function () { calcVals[k] = parseFloat(s.value); draw(); });
       sel.appendChild(el('div', { class: 'lrow' }, [
-        el('span', { class: 'tag ' + E.cls, style: 'min-width:52px;justify-content:center', text: E.ko }),
+        el('span', { class: 'tag ' + E.cls, style: 'width:56px;justify-content:center', text: E.ko }),
         el('div', { class: 'lt' }, el('span', { class: 'en', text: E.en })),
         s
       ]));
@@ -923,6 +923,40 @@
           fails.push({ sel: name + ' ' + f.tagName.toLowerCase() + '[' + (f.type || '') + '] 카드 이탈',
             expect: Math.round(cr.left + pad) + '~' + Math.round(cr.right - pad),
             got: Math.round(fr.left) + '~' + Math.round(fr.right) });
+      });
+    });
+
+    /* (b4) 반복 행의 열 정렬 — 같은 역할의 요소들은 한 세로선에 서야 한다.
+       auto 마진을 여럿 걸거나 태그 폭이 내용에 따라 늘면 행마다 흔들린다.
+       그룹 기준: .lrow 는 담긴 카드, .ah 는 카드 바깥(주차별 카드가 한 열을 이룬다) */
+    var groups = new Map();
+    [].slice.call(page.querySelectorAll('.lrow, .acc > .ah')).forEach(function (r) {
+      if (r.offsetParent === null) return;
+      var host = r.classList.contains('ah') ? (r.closest('.card') || r).parentElement : r.parentElement;
+      var sig = ['.tag', '.rt', '.chev'].map(function (s) { return r.querySelector(s) ? 1 : 0; }).join('');
+      var key = host;
+      var byHost = groups.get(key) || groups.set(key, {}).get(key);
+      (byHost[sig] || (byHost[sig] = [])).push(r);
+    });
+    groups.forEach(function (byHost) {
+      Object.keys(byHost).forEach(function (sig) {
+        var rows = byHost[sig];
+        if (rows.length < 2) return;
+        /* 역할마다 맞춰야 할 기준선이 다르다 — 태그는 고정폭이라 양끝, .rt 는 우측 정렬이라
+           오른쪽 끝, 체브런은 열림 상태에서 90° 회전하므로 회전 불변인 중심으로 본다 */
+        [['.tag', ['left', 'right']], ['.rt', ['right']], ['.chev', ['cx']]].forEach(function (spec) {
+          var els = rows.map(function (r) { return r.querySelector(spec[0]); });
+          if (els.some(function (e) { return !e; })) return;
+          spec[1].forEach(function (edge) {
+            var v = els.map(function (e) {
+              var b = e.getBoundingClientRect();
+              return edge === 'cx' ? (b.left + b.right) / 2 : b[edge];
+            });
+            var sp = Math.max.apply(null, v) - Math.min.apply(null, v);
+            if (sp > TOL) fails.push({ sel: name + ' ' + spec[0] + ' ' + edge + ' 열 어긋남 (' + rows.length + '행)',
+              expect: '<=' + TOL, got: Math.round(sp * 10) / 10 });
+          });
+        });
       });
     });
 

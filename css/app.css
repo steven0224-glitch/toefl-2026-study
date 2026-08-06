@@ -275,7 +275,12 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .acc:last-child{border-bottom:none}
 .acc > .ah{width:100%;min-height:52px;display:flex;align-items:center;gap:8px;text-align:left;
   font-size:var(--f15);font-weight:600}
+/* 제목이 남는 공간을 전부 먹는다 — 우측 요소에 auto 마진을 여럿 걸면
+   남는 공간이 갈려 행마다 위치가 흔들린다(주차 헤더의 0/7) */
+.acc > .ah .lt{flex:1;min-width:0}
+.acc > .ah .rt{flex:0 0 auto;text-align:right;color:var(--ink-2)}
 .acc > .ah .chev{margin-left:auto;color:var(--ink-3);transition:transform var(--t-med) var(--ease)}
+.acc > .ah .lt ~ .chev{margin-left:0}
 .acc.on > .ah .chev{transform:rotate(90deg)}
 /* 높이 트랜지션 — interpolate-size 지원 브라우저에서 0 → auto 로 미끄러진다.
    미지원이면 즉시 열림(기존과 동일). display:none 대신 height:0+clip 이어야 전환이 가능하다. */
