@@ -1,0 +1,337 @@
+/* ===== TOEFL 2026 — design tokens ===== */
+:root{
+  /* surface / ink */
+  --bg:#f5f5f7; --card:#ffffff; --card-2:#f5f5f7; --line:rgba(0,0,0,.08);
+  /* 색상은 전부 흰 카드/soft 배경 위에서 대비 4.5:1 이상을 만족하도록 고른 값이다.
+     소형 태그 텍스트(11px bold)도 AA 를 넘겨야 하므로 톤을 낮게 잡았다. */
+  --ink:#1d1d1f; --ink-2:#494949; --ink-3:#6b6b6b;
+  /* accent */
+  --acc:#0066cc; --acc-soft:#e8eef9;
+  /* per-section */
+  --sec-r:#1a7a3f; --sec-r-soft:#e8f5ed;
+  --sec-l:#6a44c0; --sec-l-soft:#efe9f7;
+  --sec-w:#8f5f14; --sec-w-soft:#f7edda;
+  --sec-s:#bb3238; --sec-s-soft:#fce8e8;
+  /* state */
+  --ok:#1a7a3f; --ok-soft:#e8f5ed; --bad:#bb3238; --bad-soft:#fce8e8;
+  --warn:#8f5f14; --warn-soft:#f7edda;
+  --shadow:0 1px 2px rgba(16,12,4,.05),0 6px 20px rgba(16,12,4,.06);
+  --nav-bg:rgba(245,245,247,.92);
+  /* type ramp */
+  --f28:28px; --f23:23px; --f20:20px; --f18:18px; --f16:16px;
+  --f15:15px; --f14:14px; --f13:13px; --f12:12px; --f11:11px;
+  /* radius ramp */
+  --r-card:20px; --r-box:14px; --r-el:10px; --r-mini:6px;
+  /* layout constants — verified by __probe() */
+  --pad:18px; --pad-tight:4px; --gap:14px; --side:16px;
+  /* motion — 모든 전환이 같은 곡선을 타야 화면 전체가 한 몸처럼 움직인다 */
+  --ease:cubic-bezier(.2,.7,.25,1); --t-fast:.14s; --t-med:.24s;
+  interpolate-size:allow-keywords; /* height:auto 트랜지션 (Chrome 129+, 미지원 시 즉시 열림) */
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1013; --card:#191a1f; --card-2:#23252b; --line:rgba(255,255,255,.09);
+    --ink:#f2f3f5; --ink-2:#c6c7cc; --ink-3:#8f9096;
+    --acc:#4c9bf5; --acc-soft:rgba(76,155,245,.16);
+    --sec-r:#4cc47f; --sec-r-soft:rgba(76,196,127,.16);
+    --sec-l:#a98ae8; --sec-l-soft:rgba(169,138,232,.16);
+    --sec-w:#e0a967; --sec-w-soft:rgba(224,169,103,.16);
+    --sec-s:#ef7276; --sec-s-soft:rgba(239,114,118,.16);
+    --ok:#4cc47f; --ok-soft:rgba(76,196,127,.16);
+    --bad:#ef7276; --bad-soft:rgba(239,114,118,.16);
+    --warn:#e0a967; --warn-soft:rgba(224,169,103,.16);
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.28);
+    --nav-bg:rgba(15,16,19,.92);
+  }
+}
+
+/* ===== base ===== */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",
+    "Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  font-size:var(--f15); line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+.shell{max-width:760px;margin:0 auto;position:relative}
+button{font-family:inherit;font-size:inherit;color:inherit;border:none;background:none;cursor:pointer}
+input,textarea,select{font-family:inherit;font-size:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:var(--r-mini)}
+.opt:focus-visible,.card:focus-visible,.tile:focus-visible{outline-offset:3px}
+h1,h2,h3,p,ul,ol{margin:0}
+ul,ol{padding-left:20px}
+.en{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.num{font-variant-numeric:tabular-nums}
+
+/* ===== pages ===== */
+.page{display:none;padding:12px var(--side) 104px}
+.page.on{display:block;animation:fade var(--t-med) var(--ease)}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.phead{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:4px}
+.phead h1{font-size:var(--f23);font-weight:700;letter-spacing:-.4px;flex:1}
+.phead .sub{font-size:var(--f12);color:var(--ink-3);margin-top:2px}
+.back{width:44px;height:44px;margin-left:-10px;display:flex;align-items:center;justify-content:center;
+  border-radius:var(--r-el);color:var(--ink-2);flex:0 0 auto;transition:background var(--t-fast)}
+.back:hover{background:var(--card-2)}
+.back:active{transform:scale(.94)}
+
+/* ===== cards — single recipe (probe: pad 18, gap 14) ===== */
+.card{
+  background:var(--card); border:1px solid var(--line); border-radius:var(--r-card);
+  box-shadow:var(--shadow); padding:var(--pad); margin-bottom:var(--gap);
+}
+.card:last-child{margin-bottom:0}
+/* 행 리스트(아코디언)를 담는 변형 — 행 자체가 52px 높이로 세로 리듬을 만들므로
+   카드의 세로 패딩만 줄인다. 가로 패딩은 모든 카드와 동일해야 한다. */
+.card.rows{padding:var(--pad-tight) var(--pad)}
+.card > *:first-child{margin-top:0}
+.ctitle{font-size:var(--f16);font-weight:700;letter-spacing:-.2px;margin-bottom:8px;display:flex;
+  align-items:center;justify-content:space-between;gap:8px}
+.label{font-size:var(--f11);letter-spacing:2px;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.meta{font-size:var(--f12);color:var(--ink-3)}
+.hint{font-size:var(--f13);color:var(--ink-2);line-height:1.65}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.grid2 > .card{margin-bottom:0}
+@media (max-width:420px){.grid2{grid-template-columns:1fr}}
+.row{display:flex;align-items:center;gap:8px}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.sep{height:1px;background:var(--line);margin:12px 0}
+
+/* ===== buttons ===== */
+.btn{
+  min-height:44px; padding:0 16px; border-radius:var(--r-el);
+  background:var(--card-2); color:var(--ink); font-size:var(--f14); font-weight:600;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border:1px solid var(--line); transition:filter var(--t-fast), transform var(--t-fast) var(--ease);
+}
+.btn:hover{filter:brightness(.97)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--acc);color:#fff;border-color:transparent}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.sm{min-height:44px;padding:0 12px;font-size:var(--f13)}
+.btn.ghost{background:transparent}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .btn{flex:1 1 auto}
+
+/* ===== options (MCQ) — probe: height >= 52 ===== */
+.opt{
+  width:100%; min-height:52px; padding:12px 14px; margin-bottom:8px;
+  border:1px solid var(--line); border-radius:var(--r-box); background:var(--card-2);
+  text-align:left; font-size:var(--f15); line-height:1.45; display:flex; align-items:center; gap:10px;
+  transition:background var(--t-fast), border-color var(--t-fast), transform var(--t-fast) var(--ease);
+}
+.opt:not(:disabled):hover{border-color:var(--ink-3)}
+.opt:not(:disabled):active{transform:scale(.99)}
+.opt:last-child{margin-bottom:0}
+.opt .mk{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--card);
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  font-size:var(--f12);font-weight:700;color:var(--ink-3)}
+.opt.sel{border-color:var(--acc);background:var(--acc-soft)}
+.opt.sel .mk{border-color:var(--acc);color:var(--acc)}
+.opt.ok{border-color:var(--ok);background:var(--ok-soft)}
+.opt.ok .mk{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--bad-soft)}
+.opt.bad .mk{background:var(--bad);border-color:var(--bad);color:#fff}
+.opt:disabled{cursor:default}
+
+/* ===== passage / transcript ===== */
+.passage{
+  background:var(--card-2); border:1px solid var(--line); border-radius:var(--r-box);
+  padding:16px; font-size:var(--f16); line-height:1.75; margin-bottom:var(--gap);
+}
+.passage.doc{font-size:var(--f15);line-height:1.7;white-space:pre-wrap}
+.passage .dt{font-weight:700;margin-bottom:8px;font-size:var(--f16)}
+.qtext{font-size:var(--f16);font-weight:600;line-height:1.5;margin-bottom:12px}
+.turn{display:flex;gap:10px;margin-bottom:10px;align-items:flex-start}
+.turn .av{flex:0 0 auto;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:var(--f12);font-weight:700}
+.turn.a .av{background:var(--sec-l-soft);color:var(--sec-l)}
+.turn.b .av{background:var(--acc-soft);color:var(--acc)}
+.turn .tx{flex:1;font-size:var(--f15);line-height:1.6}
+
+/* ===== feedback ===== */
+.fb{border-radius:var(--r-box);padding:14px;margin-top:12px;font-size:var(--f14);line-height:1.65;
+  animation:fade var(--t-med) var(--ease)}
+.fb.ok{background:var(--ok-soft);border:1px solid var(--ok)}
+.fb.bad{background:var(--bad-soft);border:1px solid var(--bad)}
+.fb .fbh{font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.fb.ok .fbh{color:var(--ok)} .fb.bad .fbh{color:var(--bad)}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--r-mini);
+  background:var(--card-2);border:1px solid var(--line);font-size:var(--f11);font-weight:600;color:var(--ink-2)}
+.tag.r{background:var(--sec-r-soft);color:var(--sec-r);border-color:transparent}
+.tag.l{background:var(--sec-l-soft);color:var(--sec-l);border-color:transparent}
+.tag.w{background:var(--sec-w-soft);color:var(--sec-w);border-color:transparent}
+.tag.s{background:var(--sec-s-soft);color:var(--sec-s);border-color:transparent}
+.tag.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.tag.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.tag.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+
+/* ===== progress ===== */
+.bar{height:8px;border-radius:4px;background:var(--card-2);overflow:hidden}
+.bar > i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .3s}
+.bar.r > i{background:var(--sec-r)} .bar.l > i{background:var(--sec-l)}
+.bar.w > i{background:var(--sec-w)} .bar.s > i{background:var(--sec-s)}
+.bar.ok > i{background:var(--ok)} .bar.bad > i{background:var(--bad)}
+.pbar{height:4px;border-radius:2px;background:var(--card-2);overflow:hidden;margin-top:8px}
+.pbar > i{display:block;height:100%;background:var(--acc);transition:width .25s}
+
+/* ===== drill header ===== */
+.drillbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:8px 0 10px;margin:-12px 0 8px}
+.drillbar .inner{display:flex;align-items:center;gap:10px;min-height:44px}
+.drillbar .prog{font-size:var(--f13);font-weight:600;color:var(--ink-2)}
+.timer{margin-left:auto;font-size:var(--f16);font-weight:700;font-variant-numeric:tabular-nums;
+  padding:6px 12px;border-radius:var(--r-el);background:var(--card-2);border:1px solid var(--line)}
+.timer.warn{color:var(--warn);border-color:var(--warn)}
+.timer.crit{color:var(--bad);border-color:var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ===== hub tiles ===== */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+@media (max-width:420px){.tiles{grid-template-columns:1fr}}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
+  box-shadow:var(--shadow);padding:var(--pad);text-align:left;display:block;width:100%;
+  transition:transform var(--t-fast) var(--ease), box-shadow var(--t-fast)}
+.tile:active{transform:scale(.985)}
+.tile .tt{font-size:var(--f18);font-weight:700;letter-spacing:-.3px}
+.tile .ts{font-size:var(--f12);color:var(--ink-3);margin-top:2px}
+.tile .icon{width:40px;height:40px;border-radius:var(--r-el);display:flex;align-items:center;
+  justify-content:center;font-size:var(--f18);font-weight:700;margin-bottom:10px}
+.tile.r .icon{background:var(--sec-r-soft);color:var(--sec-r)}
+.tile.l .icon{background:var(--sec-l-soft);color:var(--sec-l)}
+.tile.w .icon{background:var(--sec-w-soft);color:var(--sec-w)}
+.tile.s .icon{background:var(--sec-s-soft);color:var(--sec-s)}
+
+/* list rows */
+.lrow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;
+  border-bottom:1px solid var(--line);text-align:left}
+.lrow:last-child{border-bottom:none}
+.lrow .lt{flex:1;min-width:0}
+.lrow .lt b{display:block;font-size:var(--f15);font-weight:600}
+.lrow .lt span{display:block;font-size:var(--f12);color:var(--ink-3);margin-top:2px}
+.lrow .chev{color:var(--ink-3);flex:0 0 auto}
+.lrow .rt{flex:0 0 auto;text-align:right;font-size:var(--f13);color:var(--ink-2);font-weight:600}
+
+/* stat */
+.stat{text-align:center;padding:4px 0}
+.stat .v{font-size:var(--f28);font-weight:700;letter-spacing:-1px;line-height:1.1}
+.stat .k{font-size:var(--f11);letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-3);
+  font-weight:600;margin-top:4px}
+.hero{text-align:center;padding:8px 0}
+.hero .v{font-size:56px;font-weight:700;letter-spacing:-2px;line-height:1}
+.hero .k{font-size:var(--f13);color:var(--ink-3);margin-top:6px}
+
+/* ===== inputs ===== */
+.fld{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);
+  border-radius:var(--r-el);background:var(--card-2);outline:none}
+.fld:focus{border-color:var(--acc)}
+textarea.fld{min-height:180px;line-height:1.6;resize:vertical}
+select.fld{min-height:44px}
+.blank{display:inline-flex;align-items:baseline;background:var(--acc-soft);border-radius:var(--r-mini);
+  padding:0 2px;margin:0 1px}
+.blank input{width:78px;min-height:32px;border:none;border-bottom:2px solid var(--acc);background:transparent;
+  outline:none;font-size:var(--f15);font-weight:600;padding:0 2px}
+.blank input.ok{border-color:var(--ok);color:var(--ok)}
+.blank input.bad{border-color:var(--bad);color:var(--bad)}
+.blank .stem{font-weight:600}
+
+/* chips (build a sentence) */
+.chips{display:flex;flex-wrap:wrap;gap:8px;min-height:52px}
+.chip{min-height:44px;padding:0 14px;border-radius:var(--r-el);background:var(--card-2);
+  border:1px solid var(--line);font-size:var(--f15);display:inline-flex;align-items:center;
+  transition:opacity var(--t-fast), transform var(--t-fast) var(--ease)}
+.chip:active{transform:scale(.96)}
+.chip.used{opacity:.3;pointer-events:none}
+.slot .chip{animation:fade var(--t-fast) var(--ease)}
+.slot{min-height:52px;border:1px dashed var(--line);border-radius:var(--r-box);padding:8px;
+  background:var(--card-2);display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.slot:empty::after{content:"칩을 순서대로 탭하세요";color:var(--ink-3);font-size:var(--f13);padding:0 6px}
+.slot .chip{background:var(--acc-soft);border-color:var(--acc)}
+.slot.ok .chip{background:var(--ok-soft);border-color:var(--ok)}
+.slot.bad .chip{background:var(--bad-soft);border-color:var(--bad)}
+
+/* toggle */
+.tog{display:flex;gap:6px;background:var(--card-2);border:1px solid var(--line);
+  border-radius:var(--r-el);padding:4px}
+.tog button{flex:1;min-height:44px;border-radius:var(--r-mini);font-size:var(--f13);font-weight:600;
+  color:var(--ink-3);transition:background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast)}
+.tog button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+
+/* accordion */
+.acc{border-bottom:1px solid var(--line)}
+.acc:last-child{border-bottom:none}
+.acc > .ah{width:100%;min-height:52px;display:flex;align-items:center;gap:8px;text-align:left;
+  font-size:var(--f15);font-weight:600}
+.acc > .ah .chev{margin-left:auto;color:var(--ink-3);transition:transform var(--t-med) var(--ease)}
+.acc.on > .ah .chev{transform:rotate(90deg)}
+/* 높이 트랜지션 — interpolate-size 지원 브라우저에서 0 → auto 로 미끄러진다.
+   미지원이면 즉시 열림(기존과 동일). display:none 대신 height:0+clip 이어야 전환이 가능하다. */
+.acc > .ab{display:block;height:0;overflow:clip;padding:0;font-size:var(--f14);line-height:1.75;
+  color:var(--ink-2);visibility:hidden; /* 닫힌 본문의 체크박스가 탭 순서에 남지 않게 */
+  transition:height var(--t-med) var(--ease), padding-bottom var(--t-med) var(--ease),
+    visibility var(--t-med)}
+.acc.on > .ab{height:auto;padding:0 0 14px;visibility:visible}
+.acc .ab b{color:var(--ink)}
+.acc .ab code{background:var(--card-2);padding:1px 5px;border-radius:var(--r-mini);font-size:var(--f13)}
+
+/* table */
+.tbl{width:100%;border-collapse:collapse;font-size:var(--f13)}
+.tbl th,.tbl td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line)}
+.tbl th{font-size:var(--f11);letter-spacing:1px;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.tbl td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr:last-child td{border-bottom:none}
+.tblwrap{overflow-x:auto}
+
+/* banner */
+.banner{border-radius:var(--r-box);padding:12px 14px;font-size:var(--f13);line-height:1.6;
+  margin-bottom:var(--gap);display:flex;gap:8px;align-items:flex-start}
+.banner.warn{background:var(--warn-soft);color:var(--ink)}
+.banner.bad{background:var(--bad-soft);color:var(--ink)}
+.banner.info{background:var(--acc-soft);color:var(--ink)}
+.empty{text-align:center;padding:32px 16px;color:var(--ink-3);font-size:var(--f14);line-height:1.7}
+.empty .big{font-size:var(--f28);margin-bottom:8px;opacity:.5}
+
+/* ===== bottom nav ===== */
+.nav{
+  position:fixed;left:0;right:0;bottom:0;z-index:50;
+  background:var(--nav-bg);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.nav .ni{max-width:760px;margin:0 auto;display:flex}
+.nav button{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:3px;color:var(--ink-3);font-size:var(--f11);font-weight:600;
+  transition:color var(--t-fast), transform var(--t-fast) var(--ease)}
+.nav button.on{color:var(--acc)}
+.nav button:active{transform:scale(.92)}
+.nav svg{width:23px;height:23px;stroke-width:1.8}
+
+/* misc */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.pill{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;
+  background:var(--card-2);border:1px solid var(--line);font-size:var(--f12);font-weight:600;gap:5px;
+  transition:background var(--t-fast), color var(--t-fast)}
+.pill.on{background:var(--acc);color:#fff;border-color:transparent}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.wk .d{aspect-ratio:1;border-radius:var(--r-mini);background:var(--card-2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:var(--f11);font-weight:600;color:var(--ink-3)}
+.wk .d.done{background:var(--ok);color:#fff;border-color:transparent}
+.wk .d.today{border-color:var(--acc);border-width:2px;color:var(--acc)}
+
+/* ===== motion ===== */
+/* 드릴·단어장은 문항 단위로 DOM을 갈아끼우므로 카드 등장에만 페이드를 준다.
+   목록 페이지 전체에 걸면 체크박스 토글 재렌더마다 화면이 깜빡인다. */
+[data-page="drill"] .card,[data-page="vocab"] .card{animation:fade var(--t-med) var(--ease)}
+button.lrow{transition:background var(--t-fast)}
+button.lrow:active{background:var(--card-2)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important}
+}
