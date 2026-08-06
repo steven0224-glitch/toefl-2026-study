@@ -19,6 +19,7 @@
       readWpm: [],    // AP 지문 읽기 속도(wpm) 최근 기록
       srs: {},        // 간격 복습 itemId -> {box, due} — 오답·찍맞 문항의 라이트너 스케줄
       notes: [],      // 강의 노트테이킹 보관 {ts, id, topic, text}
+      sessions: [],   // 세션 로그 {ts, section, type, title, total, correct, band, mode} — 날짜별 회고용
       _updated: 0     // 마지막 저장 시각 — 기기 간 동기화 LWW 기준
     };
   }
@@ -159,6 +160,13 @@
     e.ts = Date.now();
     S.errors.unshift(e);
     if (S.errors.length > 500) S.errors.length = 500;
+  }
+
+  /* 세션 1건 기록 — 날짜별 회고의 "무엇을 했나". 오답은 errors 가 따로 남긴다 */
+  function addSession(s) {
+    s.ts = Date.now();
+    S.sessions.unshift(s);
+    if (S.sessions.length > 300) S.sessions.length = 300;
   }
 
   /* ---- 간격 복습 (라이트너) ----
@@ -308,7 +316,7 @@
   window.Store = {
     S: S, save: save, today: today, dayDiff: dayDiff, planWeek: planWeek,
     touchStreak: touchStreak, recordAnswer: recordAnswer, markSeen: markSeen,
-    addError: addError, srsUpdate: srsUpdate, srsDue: srsDue,
+    addError: addError, addSession: addSession, srsUpdate: srsUpdate, srsDue: srsDue,
     pick: pick, sectionProgress: sectionProgress,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset,
     validateBanks: validateBanks, pull: pull

@@ -109,7 +109,11 @@
     Eng.TTS.cancel();
     var onDone = c.onDone;
     cur = null;
-    if (total > 0 || bands.length) Store.touchStreak(total || bands.length);
+    if (total > 0 || bands.length) {
+      Store.addSession({ section: c.section, type: c.type, title: c.title,
+        total: total, correct: correct, band: sum.selfBand, mode: c.mode });
+      Store.touchStreak(total || bands.length);
+    }
     if (onDone) onDone(sum); else resultPage(sum);
   }
 

@@ -117,21 +117,9 @@
       el('span', { class: 'tag ' + (S.streak.history[Store.today()] ? 'ok' : ''),
         text: S.streak.history[Store.today()] ? '오늘 ' + S.streak.history[Store.today()] + '건' : '오늘 미완' })
     ]));
-    /* 이번 주 일·월···토 — 아직 오지 않은 날은 흐리게 */
-    var wk = el('div', { class: 'wk' });
-    var now = new Date();
-    var sun = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-    for (var d = 0; d < 7; d++) {
-      var dt = new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + d);
-      var key = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-      wk.appendChild(el('div', {
-        class: 'd' + (S.streak.history[key] ? ' done' : '') + (d === now.getDay() ? ' today' : '') +
-          (d > now.getDay() ? ' fut' : ''),
-        text: '일월화수목금토'[d]
-      }));
-    }
-    streakCard.appendChild(wk);
+    streakCard.appendChild(monthCal());
     body.appendChild(streakCard);
+    if (calSel) body.appendChild(dayCard(calSel));
 
     /* 최근 밴드 / 누적 — last 는 상단 D-day 카드와 공용 (기형 백업 항목은 filter 로 방어) */
     var g2 = el('div', { class: 'grid2' });
@@ -221,6 +209,166 @@
         ])
       ]));
     }
+  }
+
+  /* ===================== 월 달력 · 날짜별 회고 ===================== */
+  var calCur = null;     // 보고 있는 달 (그 달 1일)
+  var calSel = null;     // 선택한 날짜 'YYYY-MM-DD'
+
+  function ymd(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+      '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function monthCal() {
+    var S = Store.S, now = new Date(), today = Store.today();
+    if (!calCur) calCur = new Date(now.getFullYear(), now.getMonth(), 1);
+    var y = calCur.getFullYear(), m = calCur.getMonth();
+    var lastDay = new Date(y, m + 1, 0).getDate();
+
+    var wrap = el('div');
+    /* 월 이동 — 기록은 여러 달에 걸치므로 지난 달도 볼 수 있어야 한다 */
+    wrap.appendChild(el('div', { class: 'spread', style: 'margin:4px 0 10px' }, [
+      el('button', { class: 'btn sm', text: '‹', 'aria-label': '이전 달',
+        onclick: function () { calCur = new Date(y, m - 1, 1); calSel = null; renderHome(); } }),
+      el('b', { text: y + '년 ' + (m + 1) + '월' }),
+      el('button', { class: 'btn sm', text: '›', 'aria-label': '다음 달',
+        onclick: function () { calCur = new Date(y, m + 1, 1); calSel = null; renderHome(); } })
+    ]));
+
+    var cal = el('div', { class: 'cal' });
+    '일월화수목금토'.split('').forEach(function (w) { cal.appendChild(el('div', { class: 'hd', text: w })); });
+    for (var b = 0; b < new Date(y, m, 1).getDay(); b++) cal.appendChild(el('div', { class: 'd blank' }));
+    for (var day = 1; day <= lastDay; day++) {
+      (function (day) {
+        var key = ymd(new Date(y, m, day));
+        var n = S.streak.history[key] || 0;
+        cal.appendChild(el('button', {
+          class: 'd' + (n ? ' done' : '') + (key === today ? ' today' : '') + (key > today ? ' fut' : '') +
+            (key === calSel ? ' sel' : ''),
+          text: String(day),
+          title: n ? key + ' · ' + n + '건' : key,
+          onclick: function () { calSel = (calSel === key ? null : key); renderHome(); }
+        }));
+      })(day);
+    }
+    wrap.appendChild(cal);
+    wrap.appendChild(el('div', { class: 'meta', style: 'margin-top:8px', text: '학습한 날은 채워집니다. 날짜를 누르면 그 날 회고가 열립니다.' }));
+    return wrap;
+  }
+
+  /* 하루 회고 — 무엇을 했나 / 무엇을 틀렸나 / 다음에 무엇을 할까 */
+  function dayCard(key) {
+    var S = Store.S;
+    var from = new Date(key + 'T00:00:00').getTime(), to = from + 86400000;
+    function onDay(a) { return (a || []).filter(function (x) { return x.ts >= from && x.ts < to; }); }
+    var sess = onDay(S.sessions), errs = onDay(S.errors), mocks = onDay(S.mocks);
+    var wri = onDay(S.writings), typ = onDay(S.typing), nts = onDay(S.notes);
+    var n = S.streak.history[key] || 0;
+    var wd = '일월화수목금토'[new Date(key + 'T00:00:00').getDay()];
+
+    var c = card(null);
+    c.appendChild(el('div', { class: 'spread', style: 'margin-bottom:10px' }, [
+      el('div', {}, [
+        el('b', { text: key.slice(5).replace('-', '월 ') + '일 (' + wd + ')' }),
+        el('div', { class: 'meta', text: n ? '학습 ' + n + '건' : '학습 기록 없음' })
+      ]),
+      el('button', { class: 'btn sm', text: '닫기', onclick: function () { calSel = null; renderHome(); } })
+    ]));
+
+    if (!n && !sess.length && !mocks.length) {
+      c.appendChild(el('div', { class: 'hint', text: '이 날은 기록이 없습니다. 하루 20분이라도 채우면 스트릭이 이어집니다.' }));
+      return c;
+    }
+
+    /* 무엇을 했나 — 모의고사는 자체 기록이 따로 있어 세션 목록에서는 뺀다 */
+    c.appendChild(el('div', { class: 'label', style: 'margin-bottom:4px', text: '한 것' }));
+    mocks.forEach(function (mk) {
+      var lbl = mk.overall != null ? '종합 ' + mk.overall.toFixed(1)
+        : Object.keys(mk.bands || {}).map(function (k) { return mk.bands[k].toFixed(1); }).join(' / ');
+      c.appendChild(el('div', { class: 'lrow' }, [
+        el('div', { class: 'lt' }, [el('b', { text: mk.mode === 'full' ? '풀 모의고사' : '섹션 모의고사' }),
+          el('span', { text: new Date(mk.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) })]),
+        el('div', { class: 'rt', text: lbl })
+      ]));
+    });
+    sess.filter(function (s) { return s.mode !== 'mock'; }).forEach(function (s) {
+      var right = s.total ? s.correct + '/' + s.total + ' · ' + Math.round(s.correct / s.total * 100) + '%'
+        : (s.band != null ? '자기평가 ' + s.band.toFixed(1) : '완료');
+      c.appendChild(el('div', { class: 'lrow' }, [
+        el('div', { class: 'lt' }, [el('b', { text: s.title || window.TYPE_KO[s.type] || s.type || '학습' }),
+          el('span', { text: new Date(s.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) })]),
+        el('div', { class: 'rt', text: right })
+      ]));
+    });
+    var extra = [];
+    if (wri.length) extra.push('작문 ' + wri.length + '편');
+    if (typ.length) extra.push('타이핑 최고 ' + typ.reduce(function (a, x) { return Math.max(a, x.wpm); }, 0) + ' wpm');
+    if (nts.length) extra.push('강의 노트 ' + nts.length + '개');
+    if (extra.length) c.appendChild(el('div', { class: 'meta', style: 'margin-top:6px', text: extra.join(' · ') }));
+    if (!mocks.length && !sess.length)
+      c.appendChild(el('div', { class: 'hint', text: '세션 기록이 남기 전(이전 버전)에 학습한 날입니다. 건수만 남아 있습니다.' }));
+
+    /* 무엇을 틀렸나 */
+    var byType = {}, byTag = {}, guessN = 0;
+    errs.forEach(function (e) {
+      byType[e.type] = (byType[e.type] || 0) + 1;
+      byTag[e.tag] = (byTag[e.tag] || 0) + 1;
+      if (e.guess) guessN++;
+    });
+    var worst = Object.keys(byType).sort(function (a, b) { return byType[b] - byType[a]; })[0];
+
+    if (errs.length) {
+      c.appendChild(el('div', { class: 'sep' }));
+      c.appendChild(el('div', { class: 'label', style: 'margin-bottom:6px',
+        text: '틀린 것 ' + errs.length + '건' + (guessN ? ' (찍어서 맞음 ' + guessN + ')' : '') }));
+      var tags = Object.keys(byTag).sort(function (a, b) { return byTag[b] - byTag[a]; }).slice(0, 6);
+      var trow = el('div', { class: 'btnrow', style: 'flex-wrap:wrap;margin-bottom:8px' });
+      tags.forEach(function (t) {
+        var lbl = (window.CTW_PATTERN && window.CTW_PATTERN[t]) ? window.CTW_PATTERN[t].ko : (window.TYPE_KO[t] || t);
+        trow.appendChild(el('span', { class: 'tag', style: 'flex:0 0 auto', text: lbl + ' ' + byTag[t] }));
+      });
+      c.appendChild(trow);
+      errs.slice(0, 5).forEach(function (e) {
+        c.appendChild(el('div', { style: 'padding:8px 0;border-top:1px solid var(--line)' }, [
+          e.q ? el('div', { class: 'en', style: 'font-size:var(--f13);font-weight:600;margin-bottom:3px', text: e.q }) : null,
+          e.guess ? el('div', { class: 'meta en' }, [el('span', { class: 'tag warn', text: '찍음' }), ' ' + e.ans])
+            : el('div', { class: 'meta en' }, [el('span', { class: 'tag bad', text: '내 답' }), ' ' + (e.my || '(무응답)'),
+              el('span', { class: 'tag ok', style: 'margin-left:6px', text: '정답' }), ' ' + e.ans])
+        ]));
+      });
+      if (errs.length > 5) c.appendChild(el('div', { class: 'meta', style: 'margin-top:6px', text: '외 ' + (errs.length - 5) + '건 — 오답·통계 탭에서 전체 보기' }));
+    }
+
+    /* 어떻게 공부할까 — 그 날 데이터에서 바로 실행 가능한 것만 */
+    c.appendChild(el('div', { class: 'sep' }));
+    c.appendChild(el('div', { class: 'label', style: 'margin-bottom:6px', text: '다음에 할 것' }));
+    var acts = el('div', { class: 'btnrow', style: 'flex-wrap:wrap' });
+    if (worst && Views.find) {
+      var wsec = (errs.filter(function (e) { return e.type === worst; })[0] || {}).section;
+      c.appendChild(el('div', { class: 'hint', style: 'margin-bottom:8px' }, [
+        el('b', { text: (window.TYPE_KO[worst] || worst) + ' ' + byType[worst] + '건 ' }),
+        '— 이 날 가장 많이 틀린 유형입니다. 같은 유형을 다시 풀어 패턴을 굳히세요.'
+      ]));
+      if (wsec && typeBank(worst).length)
+        acts.appendChild(el('button', { class: 'btn sm pri', style: 'flex:0 0 auto',
+          text: (window.TYPE_KO[worst] || worst) + ' 5문항',
+          onclick: function () { startDrill(wsec, worst, 5); } }));
+      if (wsec) acts.appendChild(el('button', { class: 'btn sm', style: 'flex:0 0 auto', text: '전략 가이드',
+        onclick: function () { renderGuide(wsec); go('guide'); } }));
+    } else if (n) {
+      c.appendChild(el('div', { class: 'hint', style: 'margin-bottom:8px',
+        text: '이 날은 오답이 없습니다. 문항 수를 늘리거나 모의고사로 시간 압박을 더하세요.' }));
+    }
+    if (guessN) c.appendChild(el('div', { class: 'hint', style: 'margin-bottom:8px',
+      text: '찍어서 맞은 ' + guessN + '건은 통계에 안 잡히는 약점입니다. 간격 복습에 들어가 있으니 만기에 다시 풀리세요.' }));
+    var dueN = srsItems().length;
+    if (dueN) acts.appendChild(el('button', { class: 'btn sm pri', style: 'flex:0 0 auto',
+      text: '오늘 복습 ' + dueN + '문항', onclick: startSrsReview }));
+    acts.appendChild(el('button', { class: 'btn sm', style: 'flex:0 0 auto', text: '오답·통계',
+      onclick: function () { go('review'); } }));
+    c.appendChild(acts);
+    return c;
   }
 
   function weakestType() {

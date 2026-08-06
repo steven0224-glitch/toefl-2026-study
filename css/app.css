@@ -331,6 +331,17 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   background:var(--card-2);border:1px solid var(--line);font-size:var(--f12);font-weight:600;gap:5px;
   transition:background var(--t-fast), color var(--t-fast)}
 .pill.on{background:var(--acc);color:#fff;border-color:transparent}
+/* 월 달력 — 학습한 날을 채우고, 탭하면 그 날 회고를 연다 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal .hd{text-align:center;font-size:var(--f11);color:var(--ink-3);padding:2px 0 4px}
+.cal .d{min-height:44px;border-radius:var(--r-mini);background:var(--card-2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:var(--f12);font-weight:600;
+  color:var(--ink-2);transition:background var(--t-fast), color var(--t-fast)}
+.cal .d.done{background:var(--ok);color:#fff;border-color:transparent}
+.cal .d.today{border-color:var(--acc);border-width:2px}
+.cal .d.fut{opacity:.4}
+.cal .d.blank{visibility:hidden;pointer-events:none}
+.cal .d.sel{outline:2px solid var(--acc);outline-offset:2px}
 .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .wk .d{aspect-ratio:1;border-radius:var(--r-mini);background:var(--card-2);border:1px solid var(--line);
   display:flex;align-items:center;justify-content:center;font-size:var(--f11);font-weight:600;color:var(--ink-3)}
