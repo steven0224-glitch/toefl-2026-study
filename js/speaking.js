@@ -152,6 +152,113 @@
     }
   };
 
+  /* ============ Shadowing (기저 훈련 — 동시 발화) ============ */
+  /* 재생과 녹음을 동시에 시작 — 0.5초 뒤에서 그림자처럼 쫓아 말한다.
+     동시 발화라 음성 인식 채점이 불가능해 자기평가만 쓴다. */
+  var shadowRate = 0.8;   // 세션 내 유지 — 쉐도잉 사다리는 느린 속도에서 시작
+
+  Drills.renderers.shadow = function (item, ctx) {
+    var f = FOCUS[item.focus] || { ko: item.focus, tip: '' };
+    var tailT = null, revealed = false;
+
+    var n = envNote(); if (n) ctx.body.appendChild(n);
+
+    var head = card(null);
+    head.appendChild(el('div', { class: 'spread', style: 'margin-bottom:10px' }, [
+      el('span', { class: 'label', text: 'Shadowing' }),
+      el('span', { class: 'tag s', text: f.ko })
+    ]));
+    head.appendChild(el('div', { class: 'meta', style: 'margin-bottom:10px',
+      text: '문장을 들으며 동시에 따라 말하세요. 문장이 끝나면 녹음이 자동으로 멈춥니다. 이어폰 권장 — 스피커면 원음이 녹음에 섞입니다.' }));
+
+    var tog = el('div', { class: 'tog', style: 'margin-bottom:10px' });
+    [[0.8, '느리게 0.8×'], [1.0, '원속 1.0×']].forEach(function (o) {
+      var b = el('button', {
+        class: o[0] === shadowRate ? 'on' : '', text: o[1],
+        onclick: function () {
+          shadowRate = o[0];
+          for (var z = 0; z < tog.children.length; z++) tog.children[z].className = '';
+          b.className = 'on';
+        }
+      });
+      tog.appendChild(b);
+    });
+    head.appendChild(tog);
+
+    var state = el('div', { class: 'meta', style: 'text-align:center;margin-bottom:10px', text: '약 ' + item.sec + '초 문장' });
+    head.appendChild(state);
+    var goBtn = el('button', {
+      class: 'btn pri wide', text: '▶  쉐도잉 시작 (재생+녹음)',
+      onclick: function () {
+        goBtn.disabled = true;
+        state.textContent = '재생 중 — 지금 동시에 말하세요';
+        function play() {
+          Eng.TTS.speak(item.text, { rate: shadowRate, onend: function () {
+            /* 내 목소리가 반 박자 늦게 따라오므로 꼬리를 조금 남기고 정지 */
+            tailT = setTimeout(finishRec, 600);
+          } });
+        }
+        if (Eng.Rec.supported()) Eng.Rec.start(function () { play(); });
+        else play();
+      }
+    });
+    head.appendChild(goBtn);
+    var myBox = el('div');
+    head.appendChild(myBox);
+    ctx.body.appendChild(head);
+    if (ctx.onCleanup) ctx.onCleanup(function () { clearTimeout(tailT); });
+
+    function finishRec() {
+      state.textContent = '완료 — 내 녹음과 원음을 비교하세요';
+      goBtn.disabled = false;
+      goBtn.textContent = '▶  다시 쉐도잉';
+      if (Eng.Rec.active()) {
+        Eng.Rec.stop(function (e, url) {
+          if (url) {
+            UI.clear(myBox);
+            myBox.appendChild(el('audio', { controls: true, src: url, style: 'width:100%;margin-top:10px' }));
+          }
+        });
+      }
+      if (!revealed) { revealed = true; showEval(); }
+    }
+
+    var self = 4.5;
+    function showEval() {
+      var c = card(null);
+      c.appendChild(el('div', { class: 'label', style: 'margin-bottom:8px', text: '원문' }));
+      c.appendChild(el('div', { class: 'passage en', text: item.text }));
+      c.appendChild(el('div', { class: 'hint', style: 'margin-top:8px' }, [el('b', { text: f.ko + ' — ' }), f.tip]));
+      c.appendChild(el('div', { class: 'sep' }));
+      c.appendChild(el('div', { class: 'meta', style: 'margin-bottom:8px', text: '끝까지 붙어 갔는지 스스로 판정하세요' }));
+      var OPTS = [['끝까지 따라감', 6], ['중간에 몇 번 놓침', 4.5], ['따라가지 못함', 2.5]];
+      var tg = el('div', { class: 'tog' });
+      OPTS.forEach(function (o) {
+        var b = el('button', {
+          class: o[1] === self ? 'on' : '', text: o[0],
+          onclick: function () {
+            self = o[1];
+            for (var z = 0; z < tg.children.length; z++) tg.children[z].className = '';
+            b.className = 'on';
+          }
+        });
+        tg.appendChild(b);
+      });
+      c.appendChild(tg);
+      c.appendChild(el('div', { style: 'height:12px' }));
+      c.appendChild(el('button', {
+        class: 'btn pri wide', text: '다음',
+        onclick: function () {
+          Eng.TTS.cancel();
+          if (Eng.Rec.active()) Eng.Rec.stop(function () {});
+          ctx.done(item, { total: 0, correct: 0, details: [], band: self, self: true });
+        }
+      }));
+      ctx.body.appendChild(c);
+      c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
   /* ============ Take an Interview ============ */
   var THEME = { experience: '경험', opinion: '의견', preference: '선호', hypothetical: '가정', description: '묘사', advice: '조언' };
   var IRT = [

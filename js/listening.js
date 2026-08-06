@@ -280,12 +280,25 @@
       function () { if (!started) { started = true; showQs(); } });
     ctx.body.appendChild(ac.node);
 
-    /* 노트테이킹 — 세션 내 임시 */
+    /* 노트테이킹 — 완료 시 Store.S.notes 에 보관, 오답·통계에서 다시 본다 */
     var note = el('textarea', {
       class: 'fld', placeholder: '노트  예)  주제 —\n ├ 논거1 ──(However)── 대조\n └ 논거2 ──(As a result)── 결론',
       style: 'min-height:130px;font-size:var(--f14)'
     });
     var nc = card(null, [el('div', { class: 'label', style: 'margin-bottom:8px', text: '노트테이킹' }), note]);
+    var prev = Store.S.notes.filter(function (n) { return n.id === item.id; })[0];
+    if (prev) {
+      var pv = el('div');
+      nc.appendChild(el('button', {
+        class: 'btn sm', style: 'margin-top:8px',
+        text: '지난 노트 보기 (' + new Date(prev.ts).toLocaleDateString('ko-KR') + ')',
+        onclick: function (e) {
+          e.currentTarget.remove();
+          pv.appendChild(el('div', { class: 'passage', style: 'margin-top:8px;white-space:pre-wrap', text: prev.text }));
+        }
+      }));
+      nc.appendChild(pv);
+    }
     ctx.body.appendChild(nc);
 
     var host = el('div');
@@ -298,6 +311,11 @@
         ctx: { body: host, mode: ctx.mode, type: 'talk' }, qs: item.qs,
         tagOf: function () { return 'talk'; },
         onAllDone: function (details) {
+          var txt = note.value.trim();
+          if (txt) {
+            Store.S.notes.unshift({ ts: Date.now(), id: item.id, topic: item.topic || '강의', text: txt });
+            if (Store.S.notes.length > 60) Store.S.notes.length = 60;
+          }
           if (ctx.mode !== 'mock') {
             var html = UI.esc(item.text);
             SIGNALS.forEach(function (s) {

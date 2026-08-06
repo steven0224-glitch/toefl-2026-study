@@ -77,6 +77,10 @@
         });
       }
     });
+    /* 간격 복습 — 오답·찍맞이면 박스 0(재등록), 등록된 문항을 전부 맞히면 승급.
+       자기평가형(details 없음)은 객관적 오답이 없어 스케줄에 들어오지 않는다. */
+    var failed = (res.details || []).some(function (d) { return !d.ok || d.guess; });
+    if (failed || Store.S.srs[item.id]) Store.srsUpdate(item.id, failed);
     res.itemId = item.id;
     cur.results.push(res);
     Store.save();

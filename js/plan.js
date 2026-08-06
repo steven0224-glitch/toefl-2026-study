@@ -106,6 +106,57 @@
       ])
     ]));
 
+    /* 간격 복습 — 등록 문항이 있을 때만 */
+    var srsIds = Object.keys(S.srs);
+    if (srsIds.length) {
+      var due = App.srsItems();
+      var boxes2 = [0, 0, 0, 0, 0];
+      srsIds.forEach(function (id) { boxes2[Math.min(4, S.srs[id].box || 0)]++; });
+      var sc = card(null, [
+        el('div', { class: 'spread' }, [
+          el('div', {}, [el('b', { text: '간격 복습' }),
+            el('div', { class: 'meta', text: '틀린 문항이 1·3·7·14일 간격으로 돌아옵니다' })]),
+          due.length
+            ? el('button', { class: 'btn sm pri', text: '오늘 ' + due.length + '문항', onclick: App.startSrsReview })
+            : el('span', { class: 'tag ok', text: '오늘 완료' })
+        ]),
+        el('div', { class: 'meta', style: 'margin-top:8px',
+          text: '박스 ' + boxes2.join(' · ') + '  (왼쪽이 새 문항, 5회 연속 정답 시 졸업)' })
+      ]);
+      body.appendChild(sc);
+    }
+
+    /* 강의 노트 보관 — 스크립트와 대조하며 노트 습관을 점검한다 */
+    if (S.notes.length) {
+      var nc = card('강의 노트 ' + S.notes.length + '개',
+        el('div', { class: 'meta', style: 'margin:-4px 0 6px', text: '강의 문항에서 쓴 노트테이킹 — 스크립트와 대조' }));
+      S.notes.slice(0, 8).forEach(function (n) {
+        var acc = el('div', { class: 'acc' });
+        acc.appendChild(el('button', { class: 'ah', onclick: function () { acc.classList.toggle('on'); } }, [
+          el('span', {}, [el('span', { text: n.topic }),
+            el('span', { class: 'meta', style: 'display:block', text: new Date(n.ts).toLocaleDateString('ko-KR') })]),
+          el('span', { class: 'chev', text: '›' })
+        ]));
+        var ab = el('div', { class: 'ab' });
+        ab.appendChild(el('div', { class: 'passage', style: 'white-space:pre-wrap', text: n.text }));
+        var f = find(n.id);
+        if (f && f.item.text) {
+          var sb = el('div');
+          ab.appendChild(el('button', {
+            class: 'btn sm', style: 'margin-top:8px', text: '강의 스크립트 대조',
+            onclick: function (e) {
+              e.currentTarget.remove();
+              sb.appendChild(el('div', { class: 'passage en', style: 'margin-top:8px', text: f.item.text }));
+            }
+          }));
+          ab.appendChild(sb);
+        }
+        acc.appendChild(ab);
+        nc.appendChild(acc);
+      });
+      body.appendChild(nc);
+    }
+
     /* 오답 목록 */
     var fbar = el('div', { class: 'btnrow', style: 'margin-bottom:var(--gap)' });
     [['all', '전체'], ['reading', '리딩'], ['listening', '리스닝'], ['writing', '라이팅'], ['speaking', '스피킹']]

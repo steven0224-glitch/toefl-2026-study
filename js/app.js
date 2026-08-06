@@ -114,7 +114,8 @@
         ]),
         el('div', { class: 'meta', text: S.streak.last ? '마지막 학습 ' + S.streak.last : '아직 학습 기록이 없습니다' })
       ]),
-      el('span', { class: 'tag ' + (S.streak.history[Store.today()] ? 'ok' : ''), text: S.streak.history[Store.today()] ? '오늘 완료' : '오늘 미완' })
+      el('span', { class: 'tag ' + (S.streak.history[Store.today()] ? 'ok' : ''),
+        text: S.streak.history[Store.today()] ? '오늘 ' + S.streak.history[Store.today()] + '건' : '오늘 미완' })
     ]));
     var wk = el('div', { class: 'wk' });
     var now = new Date();
@@ -171,6 +172,19 @@
       });
     }
     body.appendChild(tc);
+
+    /* 오늘 복습 — 틀렸던 문항이 간격(1·3·7·14일) 만기에 도달했을 때만 */
+    var dueN = srsItems().length;
+    if (dueN) {
+      body.appendChild(card(null, el('div', { class: 'spread' }, [
+        el('div', {}, [
+          el('span', { class: 'label', text: '오늘 복습' }),
+          el('div', { style: 'font-weight:700;font-size:var(--f16);margin-top:4px', text: dueN + '문항 만기' }),
+          el('div', { class: 'meta', text: '틀렸던 문항이 복습 주기에 돌아왔습니다' })
+        ]),
+        el('button', { class: 'btn sm pri', text: '시작', onclick: startSrsReview })
+      ])));
+    }
 
     /* 섹션 진도 */
     var pc = card('섹션별 진도');
@@ -339,6 +353,59 @@
       ty.appendChild(el('div', { class: 'btnrow' },
         el('button', { class: 'btn pri', text: '60초 시작', onclick: startTyping })));
       body.appendChild(ty);
+
+      /* 작문 보관함 — 제출한 답안을 모범답안과 다시 대조 */
+      if (Store.S.writings.length) {
+        var wa = card('작문 보관함 ' + Store.S.writings.length + '편',
+          el('div', { class: 'meta', style: 'margin:-4px 0 6px', text: '제출 답안 최근 5편 — 모범답안과 다시 대조' }));
+        Store.S.writings.slice(0, 5).forEach(function (w) {
+          var f = Views.find(w.itemId);
+          var acc = el('div', { class: 'acc' });
+          acc.appendChild(el('button', { class: 'ah', onclick: function () { acc.classList.toggle('on'); } }, [
+            el('span', {}, [el('span', { text: f ? (window.TYPE_KO[f.type] || f.type) : '작문' }),
+              el('span', { class: 'meta', style: 'display:block',
+                text: new Date(w.ts).toLocaleDateString('ko-KR') + ' · ' + w.words + '단어' })]),
+            el('span', { class: 'chev', text: '›' })
+          ]));
+          var ab = el('div', { class: 'ab' });
+          ab.appendChild(el('div', { class: 'passage doc en', text: w.text || '(작성 없음)' }));
+          if (f && f.item.model) {
+            var mb = el('div');
+            ab.appendChild(el('button', {
+              class: 'btn sm', style: 'margin-top:8px', text: '모범답안 대조',
+              onclick: function (e) {
+                e.currentTarget.remove();
+                mb.appendChild(el('div', { class: 'passage doc en', style: 'margin-top:8px', text: f.item.model }));
+              }
+            }));
+            ab.appendChild(mb);
+          }
+          acc.appendChild(ab);
+          wa.appendChild(acc);
+        });
+        body.appendChild(wa);
+      }
+    }
+
+    /* 쉐도잉 — 스피킹 기저 훈련. 따라말하기 문장을 동시 발화로 재사용 */
+    if (key === 'speaking') {
+      var sh = card(null);
+      sh.appendChild(el('div', { class: 'spread', style: 'margin-bottom:6px' }, [
+        el('div', {}, [
+          el('div', { style: 'font-size:var(--f16);font-weight:700', text: '쉐도잉' }),
+          el('div', { class: 'meta en', text: 'Shadowing · 기저 훈련' })
+        ]),
+        el('span', { class: 'tag s', text: '훈련' })
+      ]));
+      sh.appendChild(el('div', { class: 'hint', style: 'margin-bottom:10px',
+        text: '원어민 음성과 동시에 따라 말합니다. 발음·리듬·억양을 문장 암기 없이 자동화하는 훈련 — 이어폰 권장.' }));
+      var srow = el('div', { class: 'btnrow' });
+      [5, 10].forEach(function (n) {
+        srow.appendChild(el('button', { class: 'btn' + (n === 5 ? ' pri' : ''), text: n + '문장',
+          onclick: function () { startShadowing(n); } }));
+      });
+      sh.appendChild(srow);
+      body.appendChild(sh);
     }
 
     body.appendChild(el('button', {
@@ -350,6 +417,36 @@
       class: 'btn pri wide', text: S.ko + ' 섹션 모의고사',
       onclick: function () { Mock.startSection(key); }
     }));
+  }
+
+  /* ---- 간격 복습 (SRS) ----
+     만기 id 를 실제 문항으로 복원한다. dict- 는 인덱스 밖이라 듣고응답 문장에서 재구성.
+     typing- 은 오답 detail 이 없어 애초에 스케줄에 들어오지 않는다. */
+  function srsItems() {
+    var out = [];
+    Store.srsDue().forEach(function (id) {
+      if (id.indexOf('dict-') === 0) {
+        var base = id.slice(5);
+        var src = (((window.DATA_LIS || {}).respond) || []).filter(function (r) { return r.id === base; })[0];
+        if (src) out.push({ id: id, text: src.prompt, _type: 'dictation', _section: 'listening' });
+        return;
+      }
+      var f = Views.find(id);
+      if (f) { f.item._type = f.type; f.item._section = f.section; out.push(f.item); }
+    });
+    return out;
+  }
+
+  function startSrsReview() {
+    var due = srsItems().sort(function (a, b) {
+      return Store.S.srs[a.id].due < Store.S.srs[b.id].due ? -1 : 1;
+    }).slice(0, 10);                    // 한 세션 10문항 — 나머지는 다음 세션에서
+    if (!due.length) return;
+    Drills.start({
+      section: 'review', type: null, title: '오늘 복습',
+      items: UI.shuffle(due), mode: 'drill', backTo: 'review',
+      onDone: function (sum) { sum.backTo = 'review'; Drills.resultPage(sum); }
+    });
   }
 
   function startDrill(section, type, n) {
@@ -372,6 +469,21 @@
     var items = Store.pick(bank, Math.min(n, bank.length));
     Drills.start({
       section: 'listening', type: 'dictation', title: '딕테이션',
+      items: items, mode: 'drill', backTo: 'sec',
+      onDone: function (sum) { sum.backTo = 'sec'; Drills.resultPage(sum); }
+    });
+  }
+
+  /* 쉐도잉 뱅크 = 따라말하기 문장 재사용. shadow- 접두어로 원 문항 통계와 분리 */
+  function startShadowing(n) {
+    var src = (window.DATA_SPK && window.DATA_SPK.repeat) || [];
+    var bank = src.map(function (r) {
+      return { id: 'shadow-' + r.id, text: r.text, sec: r.sec, focus: r.focus, tip: r.tip };
+    });
+    if (!bank.length) { alert('문항 데이터가 아직 없습니다.'); return; }
+    var items = Store.pick(bank, Math.min(n, bank.length));
+    Drills.start({
+      section: 'speaking', type: 'shadow', title: '쉐도잉',
       items: items, mode: 'drill', backTo: 'sec',
       onDone: function (sum) { sum.backTo = 'sec'; Drills.resultPage(sum); }
     });
@@ -885,7 +997,8 @@
   }
 
   window.App = { go: go, goSec: goSec, renderSec: renderSec, renderGuide: renderGuide,
-    startDrill: startDrill, sectionBank: sectionBank, typeBank: typeBank };
+    startDrill: startDrill, sectionBank: sectionBank, typeBank: typeBank,
+    srsItems: srsItems, startSrsReview: startSrsReview };
   window.__probe = probe;
   window.__probeAll = probeAll;
 

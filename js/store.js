@@ -17,6 +17,8 @@
       vocabBox: {},
       typing: [],     // 타이핑 스프린트 {ts, wpm, acc}
       readWpm: [],    // AP 지문 읽기 속도(wpm) 최근 기록
+      srs: {},        // 간격 복습 itemId -> {box, due} — 오답·찍맞 문항의 라이트너 스케줄
+      notes: [],      // 강의 노트테이킹 보관 {ts, id, topic, text}
       _updated: 0     // 마지막 저장 시각 — 기기 간 동기화 LWW 기준
     };
   }
@@ -159,6 +161,34 @@
     if (S.errors.length > 500) S.errors.length = 500;
   }
 
+  /* ---- 간격 복습 (라이트너) ----
+     오답·찍맞 문항이 박스 0으로 들어와 1·3·7·14일 간격으로 재출제된다.
+     문항 전체를 다 맞히면 승급, 박스 4 통과 시 졸업(삭제). 단어장 vocabBox 와 별개. */
+  var SRS_INT = [0, 1, 3, 7, 14];
+
+  function addDays(dateStr, n) {
+    var d = new Date(dateStr + 'T00:00:00');
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
+  }
+
+  function srsUpdate(itemId, failed) {
+    if (failed) { S.srs[itemId] = { box: 0, due: today() }; return; }
+    var e = S.srs[itemId];
+    if (!e) return;
+    var nb = (e.box || 0) + 1;
+    if (nb > 4) { delete S.srs[itemId]; return; }   // 졸업
+    S.srs[itemId] = { box: nb, due: addDays(today(), SRS_INT[nb]) };
+  }
+
+  /* 만기 도래 id 목록 — due(YYYY-MM-DD)는 문자열 비교로 충분 */
+  function srsDue() {
+    var t = today(), out = [];
+    for (var id in S.srs) if (S.srs[id].due <= t) out.push(id);
+    return out;
+  }
+
   /* 뱅크에서 미학습 우선으로 n개 뽑기 */
   function pick(bank, n, filter) {
     var pool = bank.filter(filter || function () { return true; });
@@ -278,7 +308,8 @@
   window.Store = {
     S: S, save: save, today: today, dayDiff: dayDiff, planWeek: planWeek,
     touchStreak: touchStreak, recordAnswer: recordAnswer, markSeen: markSeen,
-    addError: addError, pick: pick, sectionProgress: sectionProgress,
+    addError: addError, srsUpdate: srsUpdate, srsDue: srsDue,
+    pick: pick, sectionProgress: sectionProgress,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset,
     validateBanks: validateBanks, pull: pull
   };
