@@ -1,5 +1,5 @@
 # TOEFL 2026 로컬 서버 — no-store 헤더로 앱 업데이트 시 브라우저 캐시 혼선 방지
-import http.server, socket, webbrowser, os, sys, urllib.request
+import http.server, json, socket, webbrowser, os, sys, urllib.request
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 PORT = 8801
@@ -28,12 +28,50 @@ try:
 except OSError:
     pass
 
+STATE = 'state.json'   # 기기 간 학습 기록 동기화 파일 — OneDrive 폴더라 PC 간에도 전파된다
+
 class H(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
     def log_message(self, *a):  # 콘솔 소음 제거
         pass
+
+    # .git/.claude 등 숨김 경로는 LAN에 서빙하지 않는다
+    def _hidden(self):
+        p = self.path.split('?', 1)[0]
+        return any(seg.startswith('.') for seg in p.split('/') if seg)
+
+    def send_head(self):
+        if self._hidden():
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+    # 학습 기록 저장 — 같은 와이파이의 내 기기만 쓴다는 전제(단일 사용자)
+    def do_PUT(self):
+        if self.path.split('?', 1)[0] != '/' + STATE:
+            self.send_error(405)
+            return
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 8_000_000:
+            self.send_error(413)
+            return
+        body = self.rfile.read(n)
+        try:
+            json.loads(body)   # JSON 아니면 거부 — LAN 잡음이 기록을 깨지 못하게
+        except ValueError:
+            self.send_error(400)
+            return
+        tmp = STATE + '.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(body)
+        os.replace(tmp, STATE)  # 원자적 교체 — 쓰다 만 파일이 남지 않는다
+        self.send_response(204)
+        self.end_headers()
 
 # 아이패드 등 같은 와이파이 기기 접속을 위해 전 인터페이스에 바인드.
 # 스레드 서버 필수 — 단일 스레드면 브라우저의 투기적(빈) 소켓 하나가

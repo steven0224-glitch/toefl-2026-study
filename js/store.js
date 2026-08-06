@@ -16,7 +16,8 @@
       writings: [],
       vocabBox: {},
       typing: [],     // 타이핑 스프린트 {ts, wpm, acc}
-      readWpm: []     // AP 지문 읽기 속도(wpm) 최근 기록
+      readWpm: [],    // AP 지문 읽기 속도(wpm) 최근 기록
+      _updated: 0     // 마지막 저장 시각 — 기기 간 동기화 LWW 기준
     };
   }
 
@@ -55,9 +56,58 @@
 
   var S = load();
 
-  function save() {
+  function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { console.warn('[store] 저장 실패', e); }
+  }
+
+  function save() {
+    S._updated = Date.now();
+    persist();
+    pushState();
+  }
+
+  /* ---- 기기 간 동기화 (로컬 서버의 state.json 경유) ----
+     http(localhost·LAN)에서만 활성. https 웹 배포판은 서버가 없어 자동 비활성 —
+     혼합 콘텐츠 차단 때문에 https 페이지는 http PC 서버에 닿을 수도 없다.
+     전략: 전체 상태 last-write-wins(_updated). 단일 사용자 전제 —
+     두 기기에서 동시에 풀면 나중에 저장한 쪽이 이긴다. */
+  var SYNC = location.protocol === 'http:';
+  var pushT = null;
+
+  /* 외부에서 온 상태를 S 에 통째로 적용 — 가져오기·동기화 공용.
+     프로토타입 키는 건너뛴다(오염 방지). S 객체 정체성은 유지된다. */
+  function applyState(o) {
+    normalize(o);
+    var k;
+    for (k in S) delete S[k];
+    for (k in o) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      S[k] = o[k];
+    }
+  }
+
+  function pushState() {
+    if (!SYNC) return;
+    clearTimeout(pushT);
+    pushT = setTimeout(function () {
+      try { fetch('state.json', { method: 'PUT', body: JSON.stringify(S) }).catch(function () {}); }
+      catch (e) {}
+    }, 1200);
+  }
+
+  /* 서버 상태가 더 새로우면 받아서 적용. cb(적용여부) */
+  function pull(cb) {
+    if (!SYNC) { if (cb) cb(false); return; }
+    fetch('state.json', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw 0;
+      return r.json();
+    }).then(function (o) {
+      if (!o || typeof o !== 'object' || !('progress' in o)) throw 0;
+      var newer = (o._updated || 0) > (S._updated || 0);
+      if (newer) { applyState(o); persist(); }   // persist 만 — _updated 를 건드리면 핑퐁이 된다
+      if (cb) cb(newer);
+    }).catch(function () { if (cb) cb(false); });
   }
 
   function today() {
@@ -141,11 +191,8 @@
       try {
         var o = JSON.parse(fr.result);
         if (!o || typeof o !== 'object' || !('progress' in o)) throw new Error('형식이 올바르지 않습니다');
-        normalize(o);
-        var k;
-        for (k in S) delete S[k];
-        for (k in o) S[k] = o[k];
-        save();
+        applyState(o);
+        save();   // _updated 갱신 → 서버에도 전파
         cb(null);
       } catch (e) { cb(e); }
     };
@@ -233,6 +280,6 @@
     touchStreak: touchStreak, recordAnswer: recordAnswer, markSeen: markSeen,
     addError: addError, pick: pick, sectionProgress: sectionProgress,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset,
-    validateBanks: validateBanks
+    validateBanks: validateBanks, pull: pull
   };
 })();

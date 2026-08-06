@@ -27,8 +27,8 @@
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k) c.appendChild(k); });
     return c;
   }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (m) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (m) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
   function shuffle(a) {
     a = a.slice();
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }

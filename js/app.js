@@ -867,6 +867,20 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:')
       navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('[sw] 등록 실패', e); });
 
+    /* 기기 간 동기화 — 부트와 화면 복귀 때 서버 상태가 더 새로우면 받아서 다시 그린다.
+       드릴·모의 진행 중엔 세션이 깨지지 않게 건너뛴다(끝나면 save 가 밀어 올린다). */
+    function syncPull() {
+      if (window.Drills && Drills.current()) return;
+      if (window.Mock && Mock.isRunning()) return;
+      Store.pull(function (changed) {
+        if (changed) go(document.querySelector('.page.on').dataset.page);
+      });
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) syncPull();
+    });
+    syncPull();
+
     go('home');
   }
 
