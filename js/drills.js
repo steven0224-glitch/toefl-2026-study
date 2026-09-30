@@ -18,7 +18,9 @@
     bar.hidden = !!cfg.hideChrome;
     var tnode = UI.$('#drill-timer');
     if (cfg.timerSec) {
-      tnode.hidden = false;
+      /* 제한시간 자체(자동 제출)는 설정과 무관하게 항상 걸린다 — '타이머 표시' 설정은
+         카운트다운 숫자를 화면에서 숨길 뿐이다 */
+      tnode.hidden = Store.S.settings.timer === false;
       cur.timer = Eng.mkTimer({
         sec: cfg.timerSec, node: tnode,
         onEnd: function () { finish(true); }

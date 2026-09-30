@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <title>TOEFL 2026 스터디</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%93%98%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=17">
+<link rel="stylesheet" href="css/app.css?v=51">
 </head>
 <body>
 
@@ -23,7 +23,9 @@
 
   <!-- ========== 홈 ========== -->
   <section class="page on" data-page="home">
-    <div class="phead"><div><h1>TOEFL 2026</h1><div class="sub">개정 시험 전용 학습 앱</div></div></div>
+    <div class="phead"><div><h1>TOEFL 2026</h1><div class="sub">개정 시험 전용 학습 앱</div></div>
+      <button class="back gear" id="settings-gear" aria-label="설정">⚙︎</button>
+    </div>
     <div id="home-body"></div>
   </section>
 
@@ -53,6 +55,17 @@
       <div><h1 id="guide-title">전략 가이드</h1><div class="sub" id="guide-sub"></div></div>
     </div>
     <div id="guide-body"></div>
+  </section>
+
+  <!-- ========== 단어 플래시카드 ========== -->
+  <section class="page" data-page="flash">
+    <div class="phead">
+      <button class="back" data-back="study" aria-label="뒤로">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div><h1>단어 플래시카드</h1><div class="sub">탭해서 뒤집기 · 스와이프로 판정</div></div>
+    </div>
+    <div id="flash-body"></div>
   </section>
 
   <!-- ========== 드릴 러너 ========== -->
@@ -97,6 +110,17 @@
     <div id="review-body"></div>
   </section>
 
+  <!-- ========== 단어 사전 ========== -->
+  <section class="page" data-page="vocabdict">
+    <div class="phead">
+      <button class="back" data-back="review" aria-label="뒤로">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div><h1>단어 사전</h1><div class="sub">검색 · 품사 · 박스 필터</div></div>
+    </div>
+    <div id="vocabdict-body"></div>
+  </section>
+
   <!-- ========== 단어장 ========== -->
   <section class="page" data-page="vocab">
     <div class="phead">
@@ -117,7 +141,7 @@
   <!-- ========== 설정 ========== -->
   <section class="page" data-page="settings">
     <div class="phead">
-      <button class="back" data-back="plan" aria-label="뒤로">
+      <button class="back" data-back="home" aria-label="뒤로">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
       <div><h1>설정</h1><div class="sub">음성 · 백업 · 환경 점검</div></div>
@@ -147,25 +171,25 @@
 </div></nav>
 
 <!-- data -->
-<script src="data/guides.js?v=17"></script>
-<script src="data/reading_ctw.js?v=17"></script>
-<script src="data/reading_ridl.js?v=17"></script>
-<script src="data/reading_ap.js?v=17"></script>
-<script src="data/listening.js?v=17"></script>
-<script src="data/writing.js?v=17"></script>
-<script src="data/speaking.js?v=17"></script>
-<script src="data/vocab.js?v=17"></script>
+<script src="data/guides.js?v=51"></script>
+<script src="data/reading_ctw.js?v=51"></script>
+<script src="data/reading_ridl.js?v=51"></script>
+<script src="data/reading_ap.js?v=51"></script>
+<script src="data/listening.js?v=51"></script>
+<script src="data/writing.js?v=51"></script>
+<script src="data/speaking.js?v=51"></script>
+<script src="data/vocab.js?v=51"></script>
 <!-- core -->
-<script src="js/store.js?v=17"></script>
-<script src="js/engines.js?v=17"></script>
-<script src="js/band.js?v=17"></script>
-<script src="js/drills.js?v=17"></script>
-<script src="js/reading.js?v=17"></script>
-<script src="js/listening.js?v=17"></script>
-<script src="js/writing.js?v=17"></script>
-<script src="js/speaking.js?v=17"></script>
-<script src="js/mock.js?v=17"></script>
-<script src="js/plan.js?v=17"></script>
-<script src="js/app.js?v=17"></script>
+<script src="js/store.js?v=51"></script>
+<script src="js/engines.js?v=51"></script>
+<script src="js/band.js?v=51"></script>
+<script src="js/drills.js?v=51"></script>
+<script src="js/reading.js?v=51"></script>
+<script src="js/listening.js?v=51"></script>
+<script src="js/writing.js?v=51"></script>
+<script src="js/speaking.js?v=51"></script>
+<script src="js/mock.js?v=51"></script>
+<script src="js/plan.js?v=51"></script>
+<script src="js/app.js?v=51"></script>
 </body>
 </html>

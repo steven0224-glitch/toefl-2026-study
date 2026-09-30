@@ -3,6 +3,18 @@
   'use strict';
 
   /* ================= DOM ================= */
+  /* range 왼쪽 진행 채움 — appearance:none 이후 css 가 --fill(커스텀 프로퍼티)로 그린다(app.css 참고).
+     el() 생성 시 1회(초기 페인트) + 아래 문서 위임 리스너(드래그 중 계속)로 모든 range 슬라이더에 공용 적용 —
+     호출부마다 따로 챙길 필요 없다(현재는 TTS 배속 + 자기평가 슬라이더 2곳, 앞으로 늘어도 자동 적용) */
+  function rangeFill(n) {
+    var min = parseFloat(n.min) || 0, max = parseFloat(n.max), v = parseFloat(n.value);
+    if (!(max > min)) return;
+    n.style.setProperty('--fill', Math.max(0, Math.min(100, (v - min) / (max - min) * 100)) + '%');
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'range') rangeFill(e.target);
+  });
+
   function el(tag, attrs, kids) {
     var n = document.createElement(tag), k;
     if (attrs) for (k in attrs) {
@@ -17,6 +29,7 @@
       if (c == null || c === false) return;
       n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(c) : c);
     });
+    if (tag === 'input' && attrs && attrs.type === 'range') rangeFill(n);
     return n;
   }
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -301,7 +314,7 @@
 
   var isFile = location.protocol === 'file:';
 
-  window.UI = { el: el, $: $, clear: clear, card: card, esc: esc, shuffle: shuffle, mmss: mmss };
+  window.UI = { el: el, $: $, clear: clear, card: card, esc: esc, shuffle: shuffle, mmss: mmss, rangeFill: rangeFill };
   window.Eng = { mkTimer: mkTimer, TTS: TTS, Rec: Rec, ASR: ASR,
     lcsRatio: lcsRatio, words: words, norm: norm, countWords: countWords,
     copyText: copyText, isFile: isFile };

@@ -6,8 +6,8 @@
   var curPage = 'home', curSec = 'reading';
   var TABS = ['home', 'study', 'mock', 'review', 'plan'];
   var TAB_OF = { home: 'home', study: 'study', sec: 'study', guide: 'study', drill: 'study',
-    result: 'study', mock: 'mock', calc: 'mock', review: 'review', vocab: 'review',
-    plan: 'plan', settings: 'plan' };
+    result: 'study', flash: 'study', mock: 'mock', calc: 'mock', review: 'review', vocab: 'review', vocabdict: 'review',
+    plan: 'plan', settings: 'home' };
 
   function go(name) {
     /* 진행 중인 드릴·모의고사를 내비 탭으로 이탈하려 하면 확인 후 정리 —
@@ -23,8 +23,10 @@
     var nav = document.querySelectorAll('.nav button');
     for (var j = 0; j < nav.length; j++) nav[j].classList.toggle('on', nav[j].dataset.nav === tab);
     window.scrollTo(0, 0);
+    syncPheadLift(true);   // 탭 전환 직후 스냅 동기화 — 트랜지션을 태우면 새 페이지 헤더가 잠깐 페이드돼 깜빡여 보인다
     if (name === 'home') renderHome();
     if (name === 'study') renderStudy();
+    if (name === 'sec') renderSec(curSec);   // sync pull 후 섹션 화면도 새 진도로 재렌더
     /* 모의고사 진행 중에는 안내/라우팅 화면이 이 페이지를 쓰므로 허브를 다시 그리지 않는다 */
     if (name === 'mock' && !(window.Mock && Mock.isRunning())) renderMock();
     if (name === 'review') Views.renderReview();
@@ -37,7 +39,13 @@
      go() 는 동기 계약을 유지해야 하므로(드릴 러너·__probeAll 이 직후 DOM 을 읽는다) 감싸지 않는다.
      confirm 가드는 스냅샷 밖에서 먼저 처리 — 다이얼로그가 전환을 얼리지 않게. */
   function goVT(name) {
-    if (!document.startViewTransition || document.hidden || name === curPage ||
+    /* flash 진입/이탈은 크로스페이드를 건너뛴다 — 근본 원인 추정: 플래시카드는 3D transform(rotateY,
+       preserve-3d)이 활성 상태로 스냅샷될 수 있는 유일한 페이지다. iPad Safari(WebKit)의 View
+       Transitions 는 비교적 신생 기능이라 3D transform 콘텐츠를 낀 스냅샷/합성에서 전환이
+       제대로 정리되지 않고 잔여 오버레이가 남아 다음 페이지 클릭을 먹는 사례가 보고돼 있다 —
+       홈 달력 클릭 무반응(핸들러 미발화, 콘솔 에러 없음) 재현과 정확히 들어맞는다.
+       플립/플링 애니메이션 자체가 이미 충분한 모션을 주므로 여기서 크로스페이드를 잃어도 체감 손실 적다 */
+    if (!document.startViewTransition || document.hidden || name === curPage || curPage === 'flash' || name === 'flash' ||
         matchMedia('(prefers-reduced-motion: reduce)').matches) { go(name); return; }
     var guard = leaveGuard(name);
     if (!guard) return;
@@ -46,13 +54,28 @@
     t.ready.catch(function () {}); t.finished.catch(function () {});
   }
 
+  /* .phead 유리 — 스크롤이 내려가 콘텐츠가 헤더 밑을 지나기 시작하면만 페이드인(.lift).
+     페이드 자체는 CSS 트랜지션이 맡는다 — 여기는 classList 토글만(rAF 금지, 숨김 탭에서도 그대로 동작).
+     instant=true(탭 전환 직후)는 트랜지션을 잠깐 꺼 스냅시킨다 — 안 그러면 새 페이지 헤더가 이전 스크롤 상태에서
+     한 번 더 페이드돼 깜빡인다. 페이지마다 .phead 가 여러 개(정적 마크업, 탭 전환에도 파괴 안 됨)라 전부 토글 */
+  function syncPheadLift(instant) {
+    var lifted = window.scrollY > 6;
+    var heads = document.querySelectorAll('.phead');
+    for (var i = 0; i < heads.length; i++) {
+      var h = heads[i];
+      if (instant) h.style.transition = 'none';
+      h.classList.toggle('lift', lifted);
+      if (instant) { h.offsetHeight; h.style.transition = ''; }   // 강제 reflow — 스냅 커밋 (rAF 미사용)
+    }
+  }
+
   /* 진행 중 세션 이탈 확인 — 통과 시 세션 정리까지 마치고 true */
   function leaveGuard(name) {
     if (name === 'drill') return true;
     var inDrill = window.Drills && Drills.current();
     var inMock = window.Mock && Mock.isRunning();
     if (inDrill || (inMock && name !== 'mock' && name !== 'result')) {
-      var msg = inMock ? '모의고사가 진행 중입니다. 중단할까요? 기록은 저장되지 않습니다.'
+      var msg = inMock ? '모의고사가 진행 중입니다. 중단할까요? 중단해도 푼 문항의 진도·오답 기록은 남습니다. 밴드 산출만 되지 않습니다.'
         : '진행 중인 드릴을 중단할까요?';
       if (!confirm(msg)) return false;
       if (window.Drills) Drills.stop();
@@ -66,21 +89,28 @@
   /* ===================== 홈 ===================== */
   function renderHome() {
     var body = clear(UI.$('#home-body'));
+    calCur = null;                       // 전면 재렌더 시 달력은 현재 달로 복귀
     var S = Store.S;
     var last = S.mocks.filter(function (m) { return m && m.bands; })[0];
+    /* 종합 밴드(overall)가 없으면 섹션 모의만 있는 것 — 아래 표기 둘 다(D-day 갭·최근 밴드 카드) 이 문자열을 공유해
+       "모의 기록 없음"과 실제 섹션 밴드가 한 화면 안에서 모순되지 않게 한다 */
+    var lastOverall = last && last.overall != null ? last.overall : null;
+    var lastSecStr = last && lastOverall == null
+      ? Object.keys(last.bands || {}).map(function (k) { return last.bands[k].toFixed(1); }).join('/') : null;
 
     /* D-day · 목표 밴드 — 시험이라는 목적지를 홈 최상단에 고정 */
     var st = S.settings;
     if (st.examDate) {
       var dleft = Store.dayDiff(Store.today(), st.examDate);
-      var lastB = last && last.overall != null ? last.overall : null;
+      var lastB = lastOverall;   // 목표 달성 여부는 종합 밴드로만 판단 — 섹션 밴드로 비교하면 오도
       var gapTxt, gapCls = '';
       if (st.goalBand == null) gapTxt = '목표 밴드 미설정';
+      else if (lastB == null && lastSecStr) gapTxt = '목표 ' + st.goalBand.toFixed(1) + ' · 풀 모의 기록 없음 · 최근 섹션 밴드 ' + lastSecStr;
       else if (lastB == null) gapTxt = '목표 ' + st.goalBand.toFixed(1) + ' · 모의 기록 없음';
       else if (lastB >= st.goalBand) { gapTxt = '목표 ' + st.goalBand.toFixed(1) + ' 도달'; gapCls = 'ok'; }
       else { gapTxt = '목표 ' + st.goalBand.toFixed(1) + ' · 최근 ' + lastB.toFixed(1); gapCls = 'warn'; }
       body.appendChild(el('button', {
-        class: 'card', style: 'width:100%;text-align:left', onclick: function () { go('settings'); }
+        class: 'card', style: 'width:100%;text-align:left', onclick: function () { goVT('settings'); }
       }, el('div', { class: 'spread' }, [
         el('div', {}, [
           el('div', { class: 'num', style: 'font-size:var(--f28);font-weight:700;line-height:1.1',
@@ -95,7 +125,7 @@
       ])));
     } else {
       body.appendChild(el('button', {
-        class: 'card', style: 'width:100%;text-align:left', onclick: function () { go('settings'); }
+        class: 'card', style: 'width:100%;text-align:left', onclick: function () { goVT('settings'); }
       }, el('div', { class: 'spread' }, [
         el('div', {}, [
           el('b', { text: '시험일 · 목표 밴드 설정' }),
@@ -119,13 +149,14 @@
     ]));
     streakCard.appendChild(monthCal());
     body.appendChild(streakCard);
-    if (calSel) body.appendChild(dayCard(calSel));
+    /* 전체 재렌더 경로 — 열린 상태로 그냥 나타나면 되므로 daywrap 은 open 클래스 포함해 렌더 */
+    if (calSel) body.appendChild(el('div', { class: 'daywrap open' }, dayCard(calSel)));
 
     /* 최근 밴드 / 누적 — last 는 상단 D-day 카드와 공용 (기형 백업 항목은 filter 로 방어) */
     var g2 = el('div', { class: 'grid2' });
     g2.appendChild(card(null, el('div', { class: 'stat' }, [
-      el('div', { class: 'v num', text: last && last.overall != null ? last.overall.toFixed(1) : (last ? Object.keys(last.bands).map(function (k) { return last.bands[k].toFixed(1); }).join('/') : '—') }),
-      el('div', { class: 'k', text: last ? (last.mode === 'full' ? '최근 종합 밴드' : '최근 섹션 밴드') : '모의고사 기록 없음' })
+      el('div', { class: 'v num', text: lastOverall != null ? lastOverall.toFixed(1) : (lastSecStr || '—') }),
+      el('div', { class: 'k', text: last ? (lastOverall != null ? '최근 종합 밴드' : '최근 섹션 밴드') : '모의고사 기록 없음' })
     ])));
     var totalAnswered = 0;
     Object.keys(S.progress).forEach(function (k) { totalAnswered += S.progress[k].total || 0; });
@@ -135,34 +166,53 @@
     ])));
     body.appendChild(g2);
 
-    /* 오늘 할 일 */
+    /* 오늘 할 일 — 주 단위 플랜을 요일 단위로 쪼갠다.
+       ① 이번 주 태스크 중 오늘 요일(dayIdx) 1개 — 플랜 페이지와 같은 'w{n}-t{i}' 키를 공유해 왕복 일관.
+       ② 고정 주간 프로토콜 중 오늘 요일에 해당하는 항목 — 날짜별 독립 키(S.plan.daily)로 체크. */
     var todo = [];
+    var dayIdx = (new Date().getDay() + 6) % 7;   // 월0…일6
     if (S.plan.startDate) {
       var wkn = Store.planWeek();
       var w = window.PLAN_TEMPLATE[wkn - 1];
-      w.tasks.forEach(function (t, i) {
-        if (!S.plan.checks['w' + w.n + '-t' + i] && todo.length < 3) todo.push({ t: t, key: 'w' + w.n + '-t' + i, wk: wkn });
+      var wkey = 'w' + w.n + '-t' + dayIdx;
+      todo.push({ t: Views.taskText(w.tasks[dayIdx]), done: !!S.plan.checks[wkey], toggle: function () {
+        if (S.plan.checks[wkey]) delete S.plan.checks[wkey]; else S.plan.checks[wkey] = true;
+      } });
+      var dateKey = Store.today();
+      (window.PLAN_PROTOCOL || []).forEach(function (p, i) {
+        if (!protocolToday(i, dayIdx, wkn)) return;
+        var dkey = 'p' + i;
+        todo.push({ t: p.t, done: !!(S.plan.daily[dateKey] || {})[dkey], toggle: function () {
+          var d = S.plan.daily[dateKey] || (S.plan.daily[dateKey] = {});
+          if (d[dkey]) delete d[dkey]; else d[dkey] = true;
+        } });
       });
     }
     var tc = card(null, el('div', { class: 'ctitle' }, [
       el('span', { text: '오늘 할 일' }),
-      el('span', { class: 'meta', text: S.plan.startDate ? Store.planWeek() + '주차' : '' })
+      el('span', { class: 'meta', text: S.plan.startDate ? Store.planWeek() + '주차 · ' + '월화수목금토일'[dayIdx] + '요일' : '' })
     ]));
     if (!S.plan.startDate) {
       tc.appendChild(el('div', { class: 'hint', style: 'margin-bottom:10px', text: '8주 플랜을 시작하면 오늘 해야 할 과업이 여기 표시됩니다.' }));
       tc.appendChild(el('button', { class: 'btn pri wide', text: '플랜 시작하기', onclick: function () { go('plan'); } }));
-    } else if (!todo.length) {
-      tc.appendChild(el('div', { class: 'hint', text: '이번 주 과업을 모두 완료했습니다. 모의고사로 점검해 보세요.' }));
     } else {
       todo.forEach(function (o) {
         var cb = el('input', { type: 'checkbox' });
+        cb.checked = o.done;
+        var row = el('label', { class: 'lrow todo-row' + (o.done ? ' done' : ''), style: 'cursor:pointer' }, [
+          cb, el('div', { class: 'lt' }, el('b', { class: 'todo-txt', text: o.t }))
+        ]);
+        /* 수술적 토글 — renderHome() 재호출 없이 이 행의 클래스만 바꿔 취소선 애니메이션이 보이게 한다.
+           전체 재렌더 경로에서는 매번 o.done 을 상태에서 새로 읽으므로 체크 표시가 자동 복원된다. */
         cb.addEventListener('change', function () {
-          Store.S.plan.checks[o.key] = true; Store.save(); renderHome();
+          o.toggle(); Store.save();
+          row.classList.toggle('done', cb.checked);
         });
-        tc.appendChild(el('label', { class: 'lrow', style: 'cursor:pointer' }, [
-          cb, el('div', { class: 'lt' }, el('b', { text: o.t }))
-        ]));
+        tc.appendChild(row);
       });
+      if (todo.length && todo.every(function (o) { return o.done; })) {
+        tc.appendChild(el('div', { class: 'hint', style: 'margin-top:10px', text: '오늘 할 일을 모두 완료했습니다. 모의고사로 점검해 보세요.' }));
+      }
     }
     body.appendChild(tc);
 
@@ -203,7 +253,9 @@
           el('div', {}, [
             el('span', { class: 'label', text: '약점 집중' }),
             el('div', { style: 'font-weight:700;font-size:var(--f16);margin-top:4px', text: window.TYPE_KO[weak.type] || weak.type }),
-            el('div', { class: 'meta', text: '정답률 ' + Math.round(weak.acc * 100) + '% · ' + weak.total + '문항 풀이' })
+            el('div', { class: 'meta', text: weak.isBand
+              ? '최근 자기평가 밴드 ' + weak.band.toFixed(1) + ' · ' + weak.total + '회'
+              : '정답률 ' + Math.round(weak.acc * 100) + '% · ' + weak.total + '문항 풀이' })
           ]),
           el('button', { class: 'btn sm pri', text: '드릴', onclick: function () { startDrill(weak.section, weak.type, 5); } })
         ])
@@ -211,33 +263,130 @@
     }
   }
 
+  /* 고정 주간 프로토콜 → 요일 매핑 (PLAN_PROTOCOL 인덱스 순서 고정 전제).
+     0 '월~목' 매일, 1 '금' 하루, 2 '토/일' 주말, 3 '격주'는 짝수 주차의 주말에만 추가로 뜬다. */
+  function protocolToday(i, dayIdx, wkn) {
+    if (i === 0) return dayIdx <= 3;
+    if (i === 1) return dayIdx === 4;
+    if (i === 2) return dayIdx >= 5;
+    if (i === 3) return wkn % 2 === 0 && dayIdx >= 5;
+    if (i === 4) return true;   // 매일 — 단어 암기(플래시카드)
+    return false;
+  }
+
   /* ===================== 월 달력 · 날짜별 회고 ===================== */
   var calCur = null;     // 보고 있는 달 (그 달 1일)
   var calSel = null;     // 선택한 날짜 'YYYY-MM-DD'
+  var SEAM = 12;          // 드래그 중 현재/이웃 그리드 사이 이음새 간격(px) — 셀 gap(5px)보다 조금 넓게
+  function seamOffset(dir) { return 'calc(' + (dir > 0 ? '100% + ' : '-100% - ') + SEAM + 'px)'; }
 
   function ymd(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
       '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  function monthCal() {
-    var S = Store.S, now = new Date(), today = Store.today();
-    if (!calCur) calCur = new Date(now.getFullYear(), now.getMonth(), 1);
-    var y = calCur.getFullYear(), m = calCur.getMonth();
+  /* 라벨 — [연도 digit 슬롯×4]["년 " 고정]["월 digit 슬롯×1-2]["월" 고정]. "년"/"월"은 절대 애니메이션 없는 정적 span.
+     상태는 DOM 이 아니라 calLabelState(JS) 로 보관 — 진행 중 애니메이션에 좌우되지 않고 diff 기준이 항상 확정값이다 */
+  var calLabelState = null;   // { yGroup, mGroup, yDigits:[...], mDigits:[...] }
+
+  function oneShot(node, evName, prop, cb) {
+    var done = false;
+    function fin() { if (done) return; done = true; cb(); }
+    node.addEventListener(evName, function h(ev) {
+      if (ev.target !== node || (prop && ev.propertyName !== prop)) return;
+      node.removeEventListener(evName, h);
+      fin();
+    });
+    setTimeout(fin, 700);
+  }
+  function digitSlot(d) {
+    var s = el('span', { class: 'cch' });
+    s.appendChild(el('span', { class: 'cchcur', text: d }));
+    return s;
+  }
+  function buildCalLabel(y, m) {
+    var labelEl = el('b', { class: 'callabel' });
+    var yDigits = String(y).split(''), mDigits = String(m + 1).split('');
+    var yGroup = el('span', { class: 'cgroup' });
+    yDigits.forEach(function (d) { yGroup.appendChild(digitSlot(d)); });
+    var mGroup = el('span', { class: 'cgroup' });
+    mDigits.forEach(function (d) { mGroup.appendChild(digitSlot(d)); });
+    labelEl.appendChild(yGroup);
+    labelEl.appendChild(el('span', { class: 'cchlit', text: '년 ' }));
+    labelEl.appendChild(mGroup);
+    labelEl.appendChild(el('span', { class: 'cchlit', text: '월' }));
+    calLabelState = { yGroup: yGroup, mGroup: mGroup, yDigits: yDigits, mDigits: mDigits };
+    return labelEl;
+  }
+  /* 동기 finalize — 새 롤을 시작하기 전 이전 롤의 잔여물을 즉시 정리(연타 시 글리프 중첩의 원인이었다):
+     남은 .cchold 제거, 제거 예약된(gone) 슬롯 제거, 진행 중이던 폭 전환은 확정폭으로 스냅 */
+  function finalizeCalLabel() {
+    var st = calLabelState;
+    if (!st) return;
+    [st.yGroup, st.mGroup].forEach(function (group) {
+      [].slice.call(group.children).forEach(function (slot) {
+        var ov = slot.querySelector('.cchold');
+        if (ov) ov.remove();
+        if (slot.dataset.gone === '1') { slot.remove(); return; }
+        slot.style.transition = 'none';
+        slot.style.width = '';
+        slot.offsetWidth;   // 강제 reflow — 스냅 커밋 (rAF 미사용)
+        slot.style.transition = '';
+        slot.querySelector('.cchcur').classList.remove('ch-l', 'ch-r');
+      });
+    });
+  }
+  /* 그룹 내 위치별 diff — 같은 자리 같은 숫자는 완전 정지(년·월 그룹은 서로 독립이라 같이 움직이지 않는다).
+     자릿수가 늘면(9→10월) 새 슬롯이 폭 0→1ch 로 열리며 입장, 줄면 폭을 0으로 접으며 퇴장 후 제거 */
+  function rollGroup(group, newDigits, dir) {
+    var slots = [].slice.call(group.children);
+    var n = Math.max(newDigits.length, slots.length);
+    for (var i = 0; i < n; i++) {
+      var nd = i < newDigits.length ? newDigits[i] : null;
+      var slot = slots[i];
+      if (!slot) {
+        slot = digitSlot(nd);
+        slot.style.width = '0';
+        group.appendChild(slot);
+        slot.offsetWidth;   // 강제 reflow — 0 커밋 후 CSS 기본폭(1ch)으로 전환 발화
+        slot.style.width = '';
+        slot.querySelector('.cchcur').classList.add(dir > 0 ? 'ch-l' : 'ch-r');
+        continue;
+      }
+      var cur = slot.querySelector('.cchcur');
+      if (nd == null) {   // 사라지는 자리 — 폭을 0으로 접고 제거
+        slot.dataset.gone = '1';
+        cur.classList.add(dir > 0 ? 'chout-l' : 'chout-r');
+        slot.style.width = '0';
+        oneShot(slot, 'transitionend', 'width', function () { slot.remove(); });
+        continue;
+      }
+      if (cur.textContent === nd) continue;   // 동일 숫자 — 정지
+      var ov = el('span', { class: 'cchold', text: cur.textContent });
+      slot.insertBefore(ov, cur);
+      ov.classList.add(dir > 0 ? 'chout-l' : 'chout-r');
+      cur.textContent = nd;
+      cur.classList.remove('ch-l', 'ch-r');
+      cur.offsetWidth;   // 강제 reflow — 새 숫자 커밋해야 진입 애니메이션이 발화 (rAF 미사용)
+      cur.classList.add(dir > 0 ? 'ch-l' : 'ch-r');
+      oneShot(ov, 'animationend', null, function () { ov.remove(); });
+    }
+  }
+  function updateCalLabel(y, m, dir) {
+    finalizeCalLabel();   // 동기 finalize 먼저 — 그 다음 확정 상태(calLabelState) 기준으로 diff
+    var st = calLabelState;
+    if (!st) return;
+    var newYDigits = String(y).split(''), newMDigits = String(m + 1).split('');
+    rollGroup(st.yGroup, newYDigits, dir);
+    rollGroup(st.mGroup, newMDigits, dir);
+    st.yDigits = newYDigits; st.mDigits = newMDigits;
+  }
+
+  /* 날짜 셀 그리드만 — switchMonth() 의 캐러셀 교체 대상. 헤더·요일행과 분리해 전환 중 정지시킨다 */
+  function dayGrid(y, m) {
+    var S = Store.S, today = Store.today();
     var lastDay = new Date(y, m + 1, 0).getDate();
-
-    var wrap = el('div');
-    /* 월 이동 — 기록은 여러 달에 걸치므로 지난 달도 볼 수 있어야 한다 */
-    wrap.appendChild(el('div', { class: 'spread', style: 'margin:4px 0 10px' }, [
-      el('button', { class: 'btn sm', text: '‹', 'aria-label': '이전 달',
-        onclick: function () { calCur = new Date(y, m - 1, 1); calSel = null; renderHome(); } }),
-      el('b', { text: y + '년 ' + (m + 1) + '월' }),
-      el('button', { class: 'btn sm', text: '›', 'aria-label': '다음 달',
-        onclick: function () { calCur = new Date(y, m + 1, 1); calSel = null; renderHome(); } })
-    ]));
-
     var cal = el('div', { class: 'cal' });
-    '일월화수목금토'.split('').forEach(function (w) { cal.appendChild(el('div', { class: 'hd', text: w })); });
     for (var b = 0; b < new Date(y, m, 1).getDay(); b++) cal.appendChild(el('div', { class: 'd blank' }));
     for (var day = 1; day <= lastDay; day++) {
       (function (day) {
@@ -248,13 +397,264 @@
             (key === calSel ? ' sel' : ''),
           text: String(day),
           title: n ? key + ' · ' + n + '건' : key,
-          onclick: function () { calSel = (calSel === key ? null : key); renderHome(); }
+          /* 수술적 갱신 — 전체 재렌더(renderHome) 없이 셀의 sel 클래스와 daywrap 만 갈아끼운다 */
+          onclick: function (e) {
+            var prevSel = cal.querySelector('.d.sel');
+            if (prevSel) prevSel.classList.remove('sel');
+            if (calSel === key) { calSel = null; closeDayCard(); }
+            else { calSel = key; e.currentTarget.classList.add('sel'); openDayCard(calSel); }
+          }
         }));
       })(day);
     }
-    wrap.appendChild(cal);
-    wrap.appendChild(el('div', { class: 'meta', style: 'margin-top:8px', text: '학습한 날은 채워집니다. 날짜를 누르면 그 날 회고가 열립니다.' }));
+    return cal;
+  }
+
+  function monthCal() {
+    var now = new Date();
+    if (!calCur) calCur = new Date(now.getFullYear(), now.getMonth(), 1);
+    var y = calCur.getFullYear(), m = calCur.getMonth();
+
+    var wrap = el('div', { class: 'calwrap' });
+    /* 월 이동 — 화살표·라벨·요일행은 여기 고정, switchMonth() 가 라벨 글자와 gridwrap 만 갈아끼운다 */
+    wrap.appendChild(el('div', { class: 'spread', style: 'margin:4px 0 10px' }, [
+      el('button', { class: 'btn sm', text: '‹', 'aria-label': '이전 달', onclick: function () { switchMonth(-1); } }),
+      buildCalLabel(y, m),
+      el('button', { class: 'btn sm', text: '›', 'aria-label': '다음 달', onclick: function () { switchMonth(1); } })
+    ]));
+
+    var hd = el('div', { class: 'cal', style: 'margin-bottom:5px' });
+    '일월화수목금토'.split('').forEach(function (w) { hd.appendChild(el('div', { class: 'hd', text: w })); });
+    wrap.appendChild(hd);
+
+    var gridwrap = el('div', { class: 'gridwrap' });
+    gridwrap.appendChild(dayGrid(y, m));
+    setupSwipe(gridwrap);
+    wrap.appendChild(gridwrap);
     return wrap;
+  }
+
+  /* gridwrap 을 캐러셀 이전 상태로 동기 정리 — switchMonth 시작 시, 새 드래그가 시작될 때도 재사용.
+     드래그 커밋(.calnb) 이 진행 중이었다면 calCur/라벨은 이미 갱신된 뒤이므로 이웃을 그대로 승격하고 나머지는 버린다 */
+  function finalizeGrid(gw) {
+    var staleOverlay = gw.querySelector('.calold');
+    if (staleOverlay) staleOverlay.remove();
+    var staleNew = gw.querySelector('.calnew');
+    if (staleNew) { while (staleNew.firstChild) gw.insertBefore(staleNew.firstChild, staleNew); staleNew.remove(); }
+    var staleNb = gw.querySelector('.calnb');
+    if (staleNb) {
+      staleNb.classList.remove('calnb');
+      staleNb.style.transform = ''; staleNb.style.transition = '';
+      [].slice.call(gw.children).forEach(function (c) { if (c !== staleNb) c.remove(); });
+    }
+    [].slice.call(gw.querySelectorAll(':scope > .cal')).forEach(function (c) {
+      c.style.transform = ''; c.style.transition = '';
+    });
+    gw.style.transition = 'none';
+    gw.style.height = 'auto';
+    gw.offsetHeight;   // 강제 reflow — 스냅 커밋 (rAF 미사용)
+    gw.style.transition = '';
+  }
+
+  /* 이웃 달 그리드 — dir 방향으로 절대배치, transform 의 ±100% 안에 위치를 담아 진입/이탈을 순수 이동으로 표현 */
+  function makeNeighborGrid(gridwrap, dir) {
+    var nd = new Date(calCur.getFullYear(), calCur.getMonth() + dir, 1);
+    var nb = dayGrid(nd.getFullYear(), nd.getMonth());
+    nb.classList.add('calnb');
+    nb.style.transform = 'translateX(' + seamOffset(dir) + ')';
+    gridwrap.appendChild(nb);
+    return nb;
+  }
+
+  /* 드래그 릴리즈 커밋 — 현재 오프셋에서 이어서 이웃→0(승격), 현재→∓100%(퇴장)로 .3s 전환.
+     라벨·calCur 는 여기서 갱신(버튼 경로의 updateCalLabel 재사용) + 높이는 FLIP(현재 높이→이웃 자연 높이) */
+  function commitDrag(gridwrap, dir, cur, nb) {
+    var h0 = gridwrap.getBoundingClientRect().height;
+    var h1 = nb.getBoundingClientRect().height;
+
+    cur.style.transition = 'transform .3s var(--ease-out)';
+    nb.style.transition = 'transform .3s var(--ease-out)';
+    cur.style.transform = 'translateX(' + seamOffset(-dir) + ')';
+    nb.style.transform = 'translateX(0)';
+
+    gridwrap.style.transition = 'none';
+    gridwrap.style.height = h0 + 'px';
+    gridwrap.offsetHeight;   // 강제 reflow — h0 커밋 (rAF 미사용)
+    gridwrap.style.transition = 'height .3s var(--ease-out)';
+    gridwrap.style.height = h1 + 'px';
+
+    calCur = new Date(calCur.getFullYear(), calCur.getMonth() + dir, 1);
+    updateCalLabel(calCur.getFullYear(), calCur.getMonth(), dir);
+
+    var myGen = (parseInt(gridwrap.dataset.morphGen, 10) || 0) + 1;
+    gridwrap.dataset.morphGen = myGen;
+    function finish() {
+      if (String(myGen) !== gridwrap.dataset.morphGen) return;   // 그 사이 새 전환이 시작됐으면 이 정리는 무시
+      cur.remove();
+      nb.classList.remove('calnb');
+      nb.style.transform = ''; nb.style.transition = '';
+      gridwrap.style.transition = 'none';
+      gridwrap.style.height = 'auto';
+      gridwrap.offsetHeight;
+      gridwrap.style.transition = '';
+    }
+    oneShot(nb, 'transitionend', 'transform', finish);
+  }
+
+  /* 스와이프 넘기기 — Pointer Events 로 좌우 드래그를 잡아 이웃 달을 옆에서 함께 끌고 온다.
+     |dx|>8px && |dx|>|dy| 부터 드래그로 판정(그 전엔 날짜 셀 클릭 보존) — 판정 뒤에는 캡처링 click 으로 오발 클릭을 죽인다.
+     손을 떼기 전까지 calCur·라벨은 불변 — 실제 상태 갱신은 commitDrag 안에서만 일어난다 */
+  function setupSwipe(gridwrap) {
+    var sx = null, sy = 0, dx = 0, dragging = false, dragged = false, w = 0, pid = null;
+    var dragEl = null, nbEl = null, dragDir = 0;
+    gridwrap.addEventListener('pointerdown', function (e) {
+      if (e.button != null && e.button !== 0) return;
+      sx = e.clientX; sy = e.clientY; dx = 0; dragging = false; pid = e.pointerId;
+      w = gridwrap.getBoundingClientRect().width;
+      /* 캡처는 여기서 잡지 않는다 — pointerdown 시점에 잡으면 실기기(iPad Safari)에서 click 이
+         캡처 요소(gridwrap)로 재타게팅돼 날짜 버튼 onclick 이 미발화한다(콘솔 에러 없이 조용히 죽음).
+         데스크탑 합성 포인터는 setPointerCapture 가 throw 로 무시돼 이 재현이 안 됐다 —
+         플래시카드에서 확정된 것과 같은 메커니즘. 드래그가 실제로 확정된 뒤에만 잡는다 */
+    });
+    gridwrap.addEventListener('pointermove', function (e) {
+      if (sx == null) return;
+      var ddx = e.clientX - sx, ddy = e.clientY - sy;
+      if (!dragging) {
+        if (Math.abs(ddx) > 8 && Math.abs(ddx) > Math.abs(ddy)) {
+          dragging = true; dragged = true;
+          try { gridwrap.setPointerCapture(pid); } catch (err) {}
+          finalizeGrid(gridwrap);   // 전환 애니메이션 진행 중 새 드래그가 오면 먼저 동기 finalize
+          dragEl = gridwrap.querySelector(':scope > .cal');
+          if (!dragEl) { dragging = false; return; }
+          dragEl.style.transition = 'none';
+          dragDir = ddx < 0 ? 1 : -1;   // 왼쪽으로 끌면 다음 달(오른쪽에서 들어오는 방향과 일치)
+          nbEl = makeNeighborGrid(gridwrap, dragDir);
+          nbEl.style.transition = 'none';
+        } else return;
+      }
+      dx = ddx;
+      var curDir = dx < 0 ? 1 : -1;
+      if (curDir !== dragDir) {   // 방향 반전 — 이웃을 반대 달로 교체(단순하게: 제거 후 재생성)
+        nbEl.remove();
+        dragDir = curDir;
+        nbEl = makeNeighborGrid(gridwrap, dragDir);
+        nbEl.style.transition = 'none';
+      }
+      dragEl.style.transform = 'translateX(' + dx + 'px)';
+      nbEl.style.transform = 'translateX(calc(' + (dragDir > 0 ? '100% + ' + SEAM : '-100% - ' + SEAM) + 'px + ' + dx + 'px))';
+    });
+    function endDrag(e) {
+      if (!dragging) { sx = null; return; }
+      dragging = false;
+      /* 명시적 해제 — 암묵적 해제 타이밍에 기대지 않는다(플래시카드 쪽과 같은 하드닝) */
+      try { gridwrap.releasePointerCapture(e.pointerId); } catch (err) {}
+      var threshold = Math.min(60, w * 0.25);
+      if (Math.abs(dx) >= threshold) {
+        commitDrag(gridwrap, dragDir, dragEl, nbEl);
+      } else {
+        dragEl.style.transition = 'transform .25s var(--ease-out)';
+        nbEl.style.transition = 'transform .25s var(--ease-out)';
+        dragEl.style.transform = 'translateX(0)';
+        nbEl.style.transform = 'translateX(' + seamOffset(dragDir) + ')';
+        oneShot(nbEl, 'transitionend', 'transform', function () { nbEl.remove(); });
+      }
+      sx = null;
+    }
+    gridwrap.addEventListener('pointerup', endDrag);
+    gridwrap.addEventListener('pointercancel', endDrag);
+    gridwrap.addEventListener('click', function (e) {
+      if (dragged) { dragged = false; e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  }
+
+  /* 회고 카드 열기 — 없으면 daywrap 을 만들어 스트릭 카드 바로 뒤에 꽂고 다음 프레임에 연다.
+     이미 열려 있으면(다른 날짜로 전환) 내용만 갈아끼운다 — 닫힘 rAF 위해 두 번 대기(강제 reflow와 동등) */
+  function openDayCard(key) {
+    var wrap = UI.$('#home-body > .daywrap');
+    if (wrap) { clear(wrap); wrap.appendChild(dayCard(key)); wrap.classList.add('open'); return; }
+    var calEl = UI.$('#home-body .cal'), streakCard = calEl && calEl.closest('.card');
+    if (!streakCard) return;
+    wrap = el('div', { class: 'daywrap' }, dayCard(key));
+    streakCard.parentNode.insertBefore(wrap, streakCard.nextSibling);
+    wrap.offsetHeight;   // 강제 reflow — height:0 닫힘 상태를 커밋해야 전환이 발화한다 (rAF 는 숨김 탭에서 정지되므로 미사용)
+    wrap.classList.add('open');
+  }
+
+  /* 회고 카드 닫기 — transitionend 또는 400ms 타임아웃 폴백으로 정리.
+     타임아웃 발화 시점에 이미 재오픈됐다면(open 재부여) 지우지 않는다 */
+  function closeDayCard() {
+    var wrap = UI.$('#home-body > .daywrap');
+    if (!wrap) return;
+    wrap.classList.remove('open');
+    var done = false;
+    function finish() {
+      if (done || wrap.classList.contains('open')) { done = true; return; }
+      done = true; wrap.remove();
+    }
+    wrap.addEventListener('transitionend', function te(ev) {
+      if (ev.target !== wrap || ev.propertyName !== 'height') return;
+      wrap.removeEventListener('transitionend', te);
+      finish();
+    });
+    setTimeout(finish, 450);
+  }
+
+  /* 월 이동 — calSel 해제 + 열린 카드는 닫힘 애니메이션. 화살표·라벨·요일행은 절대 다시 그리지 않는다(완전 정지) —
+     라벨은 updateCalLabel 이 글자 단위로 롤하고, gridwrap(날짜 셀 영역)만 좌우 밀어내기(캐러셀) + 높이 모프(FLIP)로 교체.
+     dir>0(다음 달) — 새 내용이 오른쪽에서 들어오고 옛 내용은 왼쪽으로 밀려난다 · dir<0(이전 달)은 반대.
+     gridwrap(old) 은 clip 뷰포트 — 옛 내용은 절대배치 오버레이(.calold)로 퇴장, 새 내용(.calnew)은 보통 흐름에
+     얹어 입장시킨다. rAF 금지 — 강제 reflow 동기 패턴만. 높이는 getBoundingClientRect 소수점으로 재서 커밋한다
+     (offsetHeight 정수 반올림이 핀 고정 때마다 서브픽셀 점프를 만들었다).
+     연타 가드: 진행 중이던 오버레이/새내용이 남아있으면 즉시 정리 후 새로 시작 — morphGen 이 stale finish() 를 막는다 */
+  function switchMonth(dir) {
+    if (calSel) { calSel = null; closeDayCard(); }
+    calCur = new Date(calCur.getFullYear(), calCur.getMonth() + dir, 1);
+    var y = calCur.getFullYear(), m = calCur.getMonth();
+
+    updateCalLabel(y, m, dir);   // 라벨은 상태 기반 글자 롤 — 화살표·요일행과 함께 완전 정지, DOM 룩업 불필요
+
+    var old = UI.$('#home-body .gridwrap');        // 캐러셀+높이 모프는 날짜 셀 영역에만
+    if (!old) return;
+    finalizeGrid(old);   // 연타 가드 — 진행 중이던 오버레이/새내용을 즉시 정리 후 새로 시작
+
+    var h0 = old.getBoundingClientRect().height;    // FLIP — 교체 전 높이(소수점)
+
+    var overlay = el('div', { class: 'calold' });
+    while (old.firstChild) overlay.appendChild(old.firstChild);
+    old.appendChild(overlay);
+
+    var wrapNew = el('div', { class: 'calnew' });
+    wrapNew.appendChild(dayGrid(y, m));
+    old.appendChild(wrapNew);
+
+    old.style.height = 'auto';
+    var h1 = old.getBoundingClientRect().height;    // FLIP — 교체 후(새 내용) 자연 높이(소수점)
+    old.style.transition = 'none';                   // 핀 고정이 보간되면 모프가 죽는다 — 먼저 끈다
+    old.style.height = h0 + 'px';
+    old.offsetHeight;   // 강제 reflow — h0 + 무애니메이션 상태 커밋(rAF 미사용, 숨김 탭에서도 진행)
+    old.style.transition = 'height .5s var(--ease-out)';
+    old.style.height = h1 + 'px';                     // 목표 높이 — 캐러셀과 동시에 전환 발화
+    overlay.classList.add(dir > 0 ? 'slout-l' : 'slout-r');
+    wrapNew.classList.add(dir > 0 ? 'sl-l' : 'sl-r');
+
+    var myGen = (parseInt(old.dataset.morphGen, 10) || 0) + 1;
+    old.dataset.morphGen = myGen;
+    function finish() {
+      if (String(myGen) !== old.dataset.morphGen) return;   // 그 사이 새 전환이 시작됐으면 이 정리는 무시
+      overlay.remove();
+      while (wrapNew.firstChild) old.insertBefore(wrapNew.firstChild, wrapNew);
+      wrapNew.remove();
+      old.style.transition = 'none';   // 먼저 꺼야 height 해제(auto 복귀)가 스냅 트랜지션으로 보이지 않는다
+      old.style.height = 'auto';
+      old.offsetHeight;
+      old.style.transition = '';
+    }
+    wrapNew.addEventListener('animationend', function ae(ev) {
+      if (ev.target !== wrapNew) return;
+      wrapNew.removeEventListener('animationend', ae);
+      finish();
+    });
+    setTimeout(finish, 700);
   }
 
   /* 하루 회고 — 무엇을 했나 / 무엇을 틀렸나 / 다음에 무엇을 할까 */
@@ -264,6 +664,7 @@
     function onDay(a) { return (a || []).filter(function (x) { return x.ts >= from && x.ts < to; }); }
     var sess = onDay(S.sessions), errs = onDay(S.errors), mocks = onDay(S.mocks);
     var wri = onDay(S.writings), typ = onDay(S.typing), nts = onDay(S.notes);
+    var vocabN = (S.vocabDaily || {})[key] || 0;   // 단어장·플래시카드 — 날짜 직접 키라 onDay 불필요
     var n = S.streak.history[key] || 0;
     var wd = '일월화수목금토'[new Date(key + 'T00:00:00').getDay()];
 
@@ -273,7 +674,11 @@
         el('b', { text: key.slice(5).replace('-', '월 ') + '일 (' + wd + ')' }),
         el('div', { class: 'meta', text: n ? '학습 ' + n + '건' : '학습 기록 없음' })
       ]),
-      el('button', { class: 'btn sm', text: '닫기', onclick: function () { calSel = null; renderHome(); } })
+      el('button', { class: 'btn sm', text: '닫기', onclick: function () {
+        var prevSel = UI.$('#home-body .cal .d.sel');
+        if (prevSel) prevSel.classList.remove('sel');
+        calSel = null; closeDayCard();
+      } })
     ]));
 
     if (!n && !sess.length && !mocks.length) {
@@ -305,8 +710,9 @@
     if (wri.length) extra.push('작문 ' + wri.length + '편');
     if (typ.length) extra.push('타이핑 최고 ' + typ.reduce(function (a, x) { return Math.max(a, x.wpm); }, 0) + ' wpm');
     if (nts.length) extra.push('강의 노트 ' + nts.length + '개');
+    if (vocabN) extra.push('단어 카드 ' + vocabN + '장');
     if (extra.length) c.appendChild(el('div', { class: 'meta', style: 'margin-top:6px', text: extra.join(' · ') }));
-    if (!mocks.length && !sess.length)
+    if (!mocks.length && !sess.length && !vocabN)
       c.appendChild(el('div', { class: 'hint', text: '세션 기록이 남기 전(이전 버전)에 학습한 날입니다. 건수만 남아 있습니다.' }));
 
     /* 무엇을 틀렸나 */
@@ -375,9 +781,12 @@
     var by = Views.typeStats(), best = null;
     Object.keys(by).forEach(function (t) {
       var b = by[t];
-      if (b.t < 3) return;
-      var acc = b.c / b.t;
-      if (!best || acc < best.acc) best = { type: t, section: b.section, acc: acc, total: b.t };
+      /* 객관식형은 최소 3문항, 산출형(자기평가 밴드)은 최소 1회 있어야 후보로 본다 */
+      if (b.t ? b.t < 3 : !b.bandN) return;
+      if (!best || b.acc < best.acc) best = {
+        type: t, section: b.section, acc: b.acc, total: b.t || b.bandN,
+        isBand: !b.t, band: b.band
+      };
     });
     return best;
   }
@@ -420,6 +829,24 @@
         el('div', { class: 'ts', style: 'margin-top:6px', text: pr.done + ' / ' + pr.total + ' 문항 학습' })
       ]));
     });
+    /* 단어 플래시카드 — R/L/W/S 와 같은 타일 레시피. 오답·통계 탭의 단어 복습(startVocab)과
+       S.vocabBox 를 공유하므로 어느 쪽에서 외워도 여기 반영된다.
+       진도는 '학습 N(박스≥1) · 숙달 M(박스4)' — 숙달만 표기하면 박스 0→1(세션 직후 흔한 상태)일 때
+       세션을 끝내도 0 그대로라 눈에 안 보인다 */
+    var vocabN = (window.DATA_VOCAB || []).length;
+    var started = 0, mastered = 0;
+    (window.DATA_VOCAB || []).forEach(function (v) {
+      var b = Store.S.vocabBox[v.w] || 0;
+      if (b >= 1) started++;
+      if (b >= 4) mastered++;
+    });
+    t.appendChild(el('button', { class: 'tile v', onclick: function () { Views.startFlash(); } }, [
+      el('div', { class: 'icon', text: 'V' }),
+      el('div', { class: 'tt', text: '단어 플래시카드' }),
+      el('div', { class: 'ts', text: 'Vocabulary · AWL ' + vocabN + '단어' }),
+      el('div', { class: 'bar', style: 'margin-top:10px' }, el('i', { style: 'width:' + (vocabN ? started / vocabN * 100 : 0) + '%' })),
+      el('div', { class: 'ts', style: 'margin-top:6px', text: '학습 ' + started + ' · 숙달 ' + mastered })
+    ]));
     body.appendChild(t);
   }
 
@@ -430,7 +857,7 @@
     UI.$('#sec-sub').textContent = S.time + ' · ' + S.items + ' · ' + (S.adaptive ? 'MST 적응형' : '선형');
     var body = clear(UI.$('#sec-body'));
 
-    body.appendChild(el('div', { class: 'banner ' + (S.adaptive ? 'warn' : 'info') }, S.note));
+    if (S.note) body.appendChild(el('div', { class: 'banner ' + (S.adaptive ? 'warn' : 'info') }, S.note));
 
     S.types.forEach(function (t) {
       var bank = typeBank(t.key);
@@ -528,7 +955,7 @@
               class: 'btn sm', style: 'margin-top:8px', text: '모범답안 대조',
               onclick: function (e) {
                 e.currentTarget.remove();
-                mb.appendChild(el('div', { class: 'passage doc en', style: 'margin-top:8px', text: f.item.model }));
+                mb.appendChild(el('div', { class: 'passage doc en rv', style: 'margin-top:8px', text: f.item.model }));
               }
             }));
             ab.appendChild(mb);
@@ -855,17 +1282,15 @@
 
     var conv = card('밴드 ↔ 구점수 ↔ CEFR');
     var tb2 = el('table', { class: 'tbl' });
-    tb2.appendChild(el('tr', {}, [el('th', { text: '밴드' }), el('th', { text: '구 iBT' }), el('th', { text: 'CEFR' }), el('th', { text: '수준' })]));
-    [6, 5.5, 5, 4.5, 4].forEach(function (b) {
+    tb2.appendChild(el('tr', {}, [el('th', { text: '밴드' }), el('th', { text: '구 iBT' }), el('th', { text: 'CEFR' })]));
+    Band.STEPS.slice().reverse().forEach(function (b) {
       tb2.appendChild(el('tr', {}, [
         el('td', {}, el('b', { text: b.toFixed(1) })),
-        el('td', { text: Band.legacy(b) || '—' }),
-        el('td', { text: Band.cefr(b) }),
-        el('td', { text: Band.desc(b) })
+        el('td', { text: Band.legacy(b) }),
+        el('td', { text: Band.cefr(b) })
       ]));
     });
     conv.appendChild(el('div', { class: 'tblwrap' }, tb2));
-    conv.appendChild(el('div', { class: 'meta', style: 'margin-top:8px', text: '4.0 미만 구간의 구점수 대조는 ETS가 공개하지 않았습니다. 2026~2028 과도기에는 두 점수가 함께 표기됩니다.' }));
     body.appendChild(conv);
 
     draw();
@@ -876,9 +1301,9 @@
       var o = Band.overall(v.reading, v.listening, v.writing, v.speaking);
       out.appendChild(el('div', { class: 'hero' }, [
         el('div', { class: 'v num', text: o.toFixed(1) }),
-        el('div', { class: 'k', text: 'CEFR ' + Band.cefr(o) + (Band.legacy(o) ? ' · 구점수 ' + Band.legacy(o) : '') })
+        el('div', { class: 'k', text: 'CEFR ' + Band.cefr(o) + ' · 구점수 ' + Band.legacy(o) })
       ]));
-      out.appendChild(el('div', { class: 'meta', style: 'text-align:center', text: '평균 ' + m.toFixed(3) + ' → ' + o.toFixed(1) + ' · ' + Band.desc(o) }));
+      out.appendChild(el('div', { class: 'meta', style: 'text-align:center', text: '평균 ' + m.toFixed(3) + ' → ' + o.toFixed(1) }));
       var lowKey = ['reading', 'listening', 'writing', 'speaking'].reduce(function (a, k) { return v[k] < v[a] ? k : a; }, 'reading');
       var up = {}; Object.keys(v).forEach(function (k) { up[k] = v[k]; });
       up[lowKey] = Math.min(6, up[lowKey] + 0.5);
@@ -917,6 +1342,14 @@
     gSel.addEventListener('change', function () { st.goalBand = gSel.value ? parseFloat(gSel.value) : null; Store.save(); });
     xc.appendChild(gSel);
     xc.appendChild(el('div', { class: 'meta', style: 'margin-top:8px', text: '홈 화면 최상단 D-day 카드가 이 값으로 계산됩니다.' }));
+    xc.appendChild(el('div', { class: 'sep' }));
+    var tCb = el('input', { type: 'checkbox' });
+    tCb.checked = st.timer !== false;
+    tCb.addEventListener('change', function () { st.timer = tCb.checked; Store.save(); });
+    xc.appendChild(el('label', { class: 'lrow', style: 'cursor:pointer' }, [
+      tCb, el('div', { class: 'lt' }, [el('b', { text: '드릴 타이머 표시' }),
+        el('span', { text: '문항 진행 중 남은 시간 카운트다운을 화면에 표시' })])
+    ]));
     body.appendChild(xc);
 
     /* TTS */
@@ -934,14 +1367,67 @@
       tc.appendChild(ul);
     }
     var rateLabel = el('div', { class: 'meta', text: '재생 속도 ' + st.ttsRate.toFixed(1) + '×' });
-    var rate = el('input', { type: 'range', min: '0.7', max: '1.2', step: '0.1', value: String(st.ttsRate) });
-    rate.addEventListener('input', function () {
-      st.ttsRate = parseFloat(rate.value);
-      rateLabel.textContent = '재생 속도 ' + st.ttsRate.toFixed(1) + '×';
-      Store.save();
+    /* step 을 촘촘히(0.01) — 드래그 중엔 손가락을 그대로 따라와 부드럽고, 실제 반영은 항상 가장 가까운
+       스톱(RATE_STEPS)으로 반올림한다. 0.5~1.5 는 기존 0.7~1.2 의 상위집합(같은 0.1 격자)이라
+       기존 저장값은 그대로 유효 — 별도 마이그레이션 불필요 */
+    var rate = el('input', { type: 'range', min: '0.5', max: '1.5', step: '0.01', value: String(st.ttsRate) });
+    var RATE_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5];
+    function nearestRate(v) {
+      var best = RATE_STEPS[0], bd = Math.abs(v - best);
+      RATE_STEPS.forEach(function (s) { var d = Math.abs(v - s); if (d < bd) { bd = d; best = s; } });
+      return best;
+    }
+    var rateWrap = el('div', { class: 'ratewrap' }, rate);
+    var ticks = [];   // 양 끝 스톱은 트랙 끝과 겹쳐 점을 생략 — 중간 스톱만
+    RATE_STEPS.forEach(function (v, i) {
+      if (i === 0 || i === RATE_STEPS.length - 1) return;
+      var t = el('span', {
+        class: 'tick' + (Math.abs(st.ttsRate - v) < 0.05 ? ' on' : ''),
+        style: 'left:' + (i / (RATE_STEPS.length - 1) * 100) + '%'
+      });
+      ticks.push({ v: v, el: t });
+      rateWrap.appendChild(t);
     });
+    /* 스톱이 실제로 바뀔 때만 라벨·틱·저장을 확정(commitRate) — 드래그(input 연사)마다 매번 손대면
+       (특히 Store.save() 의 localStorage 쓰기) 버벅임의 실제 원인이 된다 */
+    function commitRate(nr) {
+      if (nr === st.ttsRate) return;
+      st.ttsRate = nr;
+      rateLabel.textContent = '재생 속도 ' + nr.toFixed(1) + '×';
+      Store.save();
+      ticks.forEach(function (o) { o.el.classList.toggle('on', Math.abs(o.v - nr) < 0.05); });
+    }
+    /* 릴리즈 글라이드 — 탭/드래그 종료 지점(라디안 값)에서 가장 가까운 스톱까지 setInterval(30ms)로 보간(rAF 금지).
+       plan.js 의 tweenNum 과 같은 ease-out 감속 패턴, 대상이 텍스트가 아니라 range.value 라 전용으로 둔다.
+       틱마다 값만 밀어넣고(UI.rangeFill 로 채움만 갱신) input 이벤트는 안 쏘므로 스톱-변경 가드에 안 걸린다 —
+       확정(commitRate)은 트윈이 끝나는 마지막 틱 1회뿐 */
+    function glideToStop() {
+      if (rate._tweenTimer) { clearInterval(rate._tweenTimer); rate._tweenTimer = null; }
+      var from = parseFloat(rate.value), to = nearestRate(from);
+      if (Math.abs(from - to) < 0.001) { commitRate(to); return; }
+      var dur = 220, t0 = Date.now();
+      rate._tweenTimer = setInterval(function () {
+        var p = (Date.now() - t0) / dur;
+        if (p >= 1) {
+          clearInterval(rate._tweenTimer); rate._tweenTimer = null;
+          rate.value = String(to); UI.rangeFill(rate);
+          commitRate(to);
+          return;
+        }
+        var e = 1 - Math.pow(1 - p, 2);   // ease-out
+        rate.value = String(from + (to - from) * e);
+        UI.rangeFill(rate);
+      }, 30);
+    }
+    /* 드래그 중(연속 input)엔 1:1 추적만 — 글라이드 없이 가장 가까운 스톱으로 즉시 확정 */
+    rate.addEventListener('input', function () { commitRate(nearestRate(parseFloat(rate.value))); });
+    /* 새 조작이 시작되면 진행 중이던 글라이드를 즉시 취소하고 드래그를 그대로 따라간다 */
+    rate.addEventListener('pointerdown', function () {
+      if (rate._tweenTimer) { clearInterval(rate._tweenTimer); rate._tweenTimer = null; }
+    });
+    rate.addEventListener('change', glideToStop);   // 탭/릴리즈 시점 — 스톱까지 부드럽게 안착
     tc.appendChild(rateLabel);
-    tc.appendChild(rate);
+    tc.appendChild(rateWrap);
     tc.appendChild(el('button', {
       class: 'btn wide', text: '음성 테스트',
       onclick: function () {
@@ -1151,6 +1637,9 @@
 
   /* ===================== 부트 ===================== */
   function boot() {
+    /* 전역 1회 부착 — 핸들러는 classList 토글만(rAF 금지) */
+    window.addEventListener('scroll', function () { syncPheadLift(false); }, { passive: true });
+    syncPheadLift(true);
     document.querySelectorAll('.nav button').forEach(function (b) {
       b.addEventListener('click', function () { goVT(b.dataset.nav); });
     });
@@ -1160,9 +1649,10 @@
         if (t === 'sec') { renderSec(curSec); goVT('sec'); } else goVT(t);
       });
     });
+    UI.$('#settings-gear').addEventListener('click', function () { goVT('settings'); });
     UI.$('#drill-exit').addEventListener('click', function () {
       var c = Drills.current();
-      if (c && c.cfg.mode === 'mock') { if (confirm('모의고사를 중단합니다. 기록은 저장되지 않습니다.')) Mock.abort(); return; }
+      if (c && c.cfg.mode === 'mock') { if (confirm('모의고사를 중단합니다. 푼 문항의 진도·오답 기록은 남고, 밴드 산출만 되지 않습니다.')) Mock.abort(); return; }
       Drills.abort();
     });
 

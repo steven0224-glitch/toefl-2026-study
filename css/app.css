@@ -15,8 +15,10 @@
   /* state */
   --ok:#1a7a3f; --ok-soft:#e8f5ed; --bad:#bb3238; --bad-soft:#fce8e8;
   --warn:#8f5f14; --warn-soft:#f7edda;
+  --cal-done:#d3ecf9;   /* 학습한 날 달력 셀 — 저채도 파스텔 라이트블루(앱의 --acc-soft 톤과 어울림). --ok 와 별개 */
   --shadow:0 1px 2px rgba(16,12,4,.05),0 6px 20px rgba(16,12,4,.06);
-  --nav-bg:rgba(245,245,247,.92);
+  /* liquid glass — 크롬 전용(nav/phead/daywrap). 콘텐츠 카드(--card)는 불투명 그대로 */
+  --glass-bg:rgba(255,255,255,.62); --glass-line:rgba(255,255,255,.5); --glass-hi:rgba(255,255,255,.45);
   /* type ramp */
   --f28:28px; --f23:23px; --f20:20px; --f18:18px; --f16:16px;
   --f15:15px; --f14:14px; --f13:13px; --f12:12px; --f11:11px;
@@ -26,6 +28,8 @@
   --pad:18px; --pad-tight:4px; --gap:14px; --side:16px;
   /* motion — 모든 전환이 같은 곡선을 타야 화면 전체가 한 몸처럼 움직인다 */
   --ease:cubic-bezier(.2,.7,.25,1); --t-fast:.14s; --t-med:.24s;
+  /* 달력 월 전환 전용 감속 곡선 — --ease 보다 착지가 부드럽다. --t-fast/--t-med 는 버튼류가 쓰므로 건드리지 않는다 */
+  --ease-out:cubic-bezier(.16,.84,.28,1);
   interpolate-size:allow-keywords; /* height:auto 트랜지션 (Chrome 129+, 미지원 시 즉시 열림) */
 }
 @media (prefers-color-scheme:dark){
@@ -40,14 +44,16 @@
     --ok:#4cc47f; --ok-soft:rgba(76,196,127,.16);
     --bad:#ef7276; --bad-soft:rgba(239,114,118,.16);
     --warn:#e0a967; --warn-soft:rgba(224,169,103,.16);
+    --cal-done:rgba(100,210,255,.22);   /* 다크모드 — 소프트 라이트블루 틴트(솔리드 대신 반투명으로 튀지 않게) */
     --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.28);
-    --nav-bg:rgba(15,16,19,.92);
+    --glass-bg:rgba(28,28,30,.55); --glass-line:rgba(255,255,255,.14); --glass-hi:rgba(255,255,255,.16);
   }
 }
 
 /* ===== base ===== */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
+html{scrollbar-gutter:stable both-edges}
 body{
   background:var(--bg); color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",
@@ -66,17 +72,49 @@ ul,ol{padding-left:20px}
 .num{font-variant-numeric:tabular-nums}
 
 /* ===== pages ===== */
-.page{display:none;padding:12px var(--side) 104px}
+/* 하단 여백은 내비 높이 + 세이프에어리어 — 노치 기기에서 내비가 커져도 마지막 카드가 가려지지 않게 */
+.page{display:none;padding:12px var(--side) calc(104px + env(safe-area-inset-bottom))}
 .page.on{display:block;animation:fade var(--t-med) var(--ease)}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
-.phead{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:4px}
+/* 스크롤 시 콘텐츠가 뒤로 지나가야 유리가 보인다 — sticky 로 띄운다.
+   음수 margin(-12px 상단, -side 좌우)으로 .page 패딩을 상쇄해 화면 끝까지 번지고, padding 으로 다시 여백을 되돌린다.
+   .drillbar 와 같은 레시피(상단만) + 좌우 번짐 추가 — 레이아웃은 그대로라 점프 없음(sticky 는 흐름을 그대로 차지).
+   최상단에서는 완전 투명(배경과 한 몸) — 스크롤로 콘텐츠가 밑으로 들어가기 시작하면(js 의 .lift) 유리가 페이드인.
+   backdrop-filter 자체를 트랜지션 — 배경 알파와 같은 타이밍으로 흐려지므로 블러만 먼저 튀는 팝이 없다 */
+.phead{
+  display:flex;align-items:center;gap:8px;min-height:44px;
+  position:sticky;top:0;z-index:5;
+  margin:-12px calc(-1 * var(--side)) 4px;padding:6px var(--side);
+  background:rgba(0,0,0,0);
+  backdrop-filter:blur(0) saturate(100%);-webkit-backdrop-filter:blur(0) saturate(100%);
+  border-bottom:1px solid transparent;
+  box-shadow:none;
+  transition:background .55s var(--ease), border-color .55s var(--ease), box-shadow .55s var(--ease),
+    backdrop-filter .55s var(--ease), -webkit-backdrop-filter .55s var(--ease), border-radius .55s var(--ease);
+}
+/* 상단은 화면 끝에 붙으니 각짐 유지, 하단만 라운드 — 콘텐츠 위에 뜬 패널임을 표시 */
+.phead.lift{
+  background:var(--glass-bg);
+  backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  border-bottom-color:var(--glass-line);
+  border-bottom-left-radius:var(--r-card);border-bottom-right-radius:var(--r-card);
+  box-shadow:inset 0 1px 0 var(--glass-hi), 0 1px 6px rgba(0,0,0,.06);
+}
+/* border-radius:inherit — 부모의 라운드(각짐/하단만 라운드)를 그대로 따라가 별도 값 중복이 없다 */
+.phead::before{content:'';position:absolute;left:0;right:0;top:0;height:50%;border-radius:inherit;
+  background:linear-gradient(to bottom, rgba(255,255,255,.16), transparent);
+  opacity:0;pointer-events:none;transition:opacity .55s var(--ease)}
+.phead.lift::before{opacity:1}
 .phead h1{font-size:var(--f23);font-weight:700;letter-spacing:-.4px;flex:1}
 .phead .sub{font-size:var(--f12);color:var(--ink-3);margin-top:2px}
 .back{width:44px;height:44px;margin-left:-10px;display:flex;align-items:center;justify-content:center;
   border-radius:var(--r-el);color:var(--ink-2);flex:0 0 auto;transition:background var(--t-fast)}
 .back:hover{background:var(--card-2)}
 .back:active{transform:scale(.94)}
+/* 홈 헤더 톱니 — .back 레시피 그대로 쓰고 우측 끝으로만 민다(형제의 flex-grow 여부와 무관).
+   폰트 크기는 하단 내비 아이콘(23px)과 시각 크기를 맞춘다 */
+.gear{margin-left:auto;font-size:var(--f23)}
 
 /* ===== cards — single recipe (probe: pad 18, gap 14) ===== */
 .card{
@@ -100,7 +138,6 @@ ul,ol{padding-left:20px}
 @media (max-width:420px){.grid2{grid-template-columns:1fr}}
 .row{display:flex;align-items:center;gap:8px}
 .spread{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.stack{display:flex;flex-direction:column;gap:8px}
 .sep{height:1px;background:var(--line);margin:12px 0}
 
 /* ===== buttons ===== */
@@ -116,7 +153,6 @@ ul,ol{padding-left:20px}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.4;cursor:default}
 .btn.sm{min-height:44px;padding:0 12px;font-size:var(--f13)}
-.btn.ghost{background:transparent}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}
 .btnrow .btn{flex:1 1 auto}
 
@@ -132,7 +168,8 @@ ul,ol{padding-left:20px}
 .opt:last-child{margin-bottom:0}
 .opt .mk{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--card);
   border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
-  font-size:var(--f12);font-weight:700;color:var(--ink-3)}
+  font-size:var(--f12);font-weight:700;color:var(--ink-3);
+  transition:background var(--t-fast), border-color var(--t-fast), color var(--t-fast)}
 .opt.sel{border-color:var(--acc);background:var(--acc-soft)}
 .opt.sel .mk{border-color:var(--acc);color:var(--acc)}
 .opt.ok{border-color:var(--ok);background:var(--ok-soft)}
@@ -175,7 +212,7 @@ ul,ol{padding-left:20px}
 
 /* ===== progress ===== */
 .bar{height:8px;border-radius:4px;background:var(--card-2);overflow:hidden}
-.bar > i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .3s}
+.bar > i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .5s var(--ease)}
 .bar.r > i{background:var(--sec-r)} .bar.l > i{background:var(--sec-l)}
 .bar.w > i{background:var(--sec-w)} .bar.s > i{background:var(--sec-s)}
 .bar.ok > i{background:var(--ok)} .bar.bad > i{background:var(--bad)}
@@ -187,7 +224,11 @@ ul,ol{padding-left:20px}
 .drillbar .inner{display:flex;align-items:center;gap:10px;min-height:44px}
 .drillbar .prog{font-size:var(--f13);font-weight:600;color:var(--ink-2)}
 .timer{margin-left:auto;font-size:var(--f16);font-weight:700;font-variant-numeric:tabular-nums;
-  padding:6px 12px;border-radius:var(--r-el);background:var(--card-2);border:1px solid var(--line)}
+  padding:6px 12px;border-radius:var(--r-el);background:var(--card-2);border:1px solid var(--line);
+  transition:color var(--t-fast), background var(--t-fast), border-color var(--t-fast)}
+/* 헤더 등장 — hidden 해제(display:none→block) 시 한 번 재생. 클래스 방식은 engines.js 가
+   틱마다 className 을 통째로 덮어써서 못 쓴다(닿기 전에 지워짐) — 속성 선택자로 우회 */
+.drillbar:not([hidden]),.timer:not([hidden]){animation:fade var(--t-fast) var(--ease)}
 .timer.warn{color:var(--warn);border-color:var(--warn)}
 .timer.crit{color:var(--bad);border-color:var(--bad);animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
@@ -207,6 +248,7 @@ ul,ol{padding-left:20px}
 .tile.l .icon{background:var(--sec-l-soft);color:var(--sec-l)}
 .tile.w .icon{background:var(--sec-w-soft);color:var(--sec-w)}
 .tile.s .icon{background:var(--sec-s-soft);color:var(--sec-s)}
+.tile.v .icon{background:var(--acc-soft);color:var(--acc)}   /* 단어 플래시카드 — 시험 섹션이 아니라 accent 톤 */
 
 /* list rows */
 .lrow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;
@@ -217,6 +259,15 @@ ul,ol{padding-left:20px}
 .lrow .lt span{display:block;font-size:var(--f12);color:var(--ink-3);margin-top:2px}
 .lrow .chev{color:var(--ink-3);flex:0 0 auto}
 .lrow .rt{flex:0 0 auto;text-align:right;font-size:var(--f13);color:var(--ink-2);font-weight:600}
+
+/* 오늘 할 일 — 체크 시 좌→우로 그려지는 취소선 + 디밍, 해제 시 역재생.
+   inline-block(shrink-to-fit) — .lrow .lt b 의 block 폭 상속을 끊어 취소선이 텍스트 폭까지만 그어지게.
+   줄바꿈되면 컨테이너 폭까지 넓어지지만 기존(전체 행 폭)보다는 항상 좁거나 같다 */
+.todo-txt{position:relative;display:inline-block;width:fit-content;max-width:100%;transition:color var(--t-med) var(--ease)} /* width:fit-content — 다른 규칙이 display를 block으로 덮어도 취소선이 글자 폭까지만 */
+.todo-txt::after{content:'';position:absolute;left:0;top:50%;width:0;height:1.5px;
+  background:currentColor;transition:width var(--t-med) var(--ease)}
+.todo-row.done .todo-txt{color:var(--ink-3)}
+.todo-row.done .todo-txt::after{width:100%}
 
 /* stat */
 .stat{text-align:center;padding:4px 0}
@@ -233,14 +284,25 @@ ul,ol{padding-left:20px}
 .fld{width:100%;max-width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);
   border-radius:var(--r-el);background:var(--card-2);outline:none}
 .fld:focus{border-color:var(--acc)}
-/* iOS Safari 의 네이티브 date 위젯은 상한을 걸어도 자체 외형이 넘친다 — 외형을 끄고 우리 스타일로 */
+/* iOS Safari 의 네이티브 date 위젯은 상한을 걸어도 자체 외형이 넘친다 — 외형을 끄고 우리 스타일로.
+   달력 아이콘은 appearance:none 이후 padding-right(12px) 안쪽에 flush 로 붙는다(margin:0, 크기 고정) —
+   select 화살표도 같은 원리(appearance:none + 직접 그린 화살표)로 세로 라인을 맞춘다 */
 input[type=date].fld{-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date].fld::-webkit-calendar-picker-indicator{width:16px;height:16px;margin:0;padding:0}
 textarea.fld{min-height:180px;line-height:1.6;resize:vertical}
-select.fld{min-height:44px}
+select.fld{
+  min-height:44px;appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  background-image:linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position:calc(100% - 22px) 55%, calc(100% - 18px) 55%;
+  background-size:4px 4px, 4px 4px; background-repeat:no-repeat;
+  padding-right:34px;
+}
 .blank{display:inline-flex;align-items:baseline;background:var(--acc-soft);border-radius:var(--r-mini);
   padding:0 2px;margin:0 1px}
 .blank input{width:78px;min-height:32px;border:none;border-bottom:2px solid var(--acc);background:transparent;
-  outline:none;font-size:var(--f15);font-weight:600;padding:0 2px}
+  outline:none;font-size:var(--f15);font-weight:600;padding:0 2px;
+  transition:border-color var(--t-fast), color var(--t-fast)}
 .blank input.ok{border-color:var(--ok);color:var(--ok)}
 .blank input.bad{border-color:var(--bad);color:var(--bad)}
 .blank .stem{font-weight:600}
@@ -266,8 +328,40 @@ select.fld{min-height:44px}
 .tog button{flex:1;min-height:44px;border-radius:var(--r-mini);font-size:var(--f13);font-weight:600;
   color:var(--ink-3);transition:background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast)}
 .tog button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-/* margin:0 — UA 기본 마진(2px)이 width:100% 위에 얹혀 카드를 넘는다 */
-input[type=range]{width:100%;margin:0;accent-color:var(--acc);min-height:44px}
+/* margin:0 — UA 기본 마진(2px)이 width:100% 위에 얹혀 카드를 넘는다.
+   트랙·썸을 직접 그린다(appearance:none) — 두 가지를 한 번에 해결: (1) 네이티브 눌림 상태가 색을 바꾸지
+   못한다(항상 우리가 지정한 고정 배경) (2) 트랙 높이를 명시해 틱 점의 top:50% 기준이 실제 트랙 중심과 정확히 겹친다.
+   iPad Safari 실기기 — -webkit-slider-* 와 표준(-moz-range-*) 둘 다 채운다 */
+input[type=range]{
+  width:100%;margin:0;min-height:44px;accent-color:var(--acc);
+  -webkit-appearance:none;appearance:none;background:transparent;
+}
+/* 왼쪽 진행 채움 복원 — 그라디언트 2겹(진행색 + 트랙색), background-size 를 --fill(JS 가 갱신)로 조절.
+   appearance:none 이후 네이티브 progress 채움이 사라진 것의 검증된 대체 기법 */
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;
+  background:linear-gradient(var(--acc) 0 0) 0/var(--fill,0%) 100% no-repeat, var(--card-2)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;
+  background:linear-gradient(var(--acc) 0 0) 0/var(--fill,0%) 100% no-repeat, var(--card-2)}
+/* 썸은 이전 네이티브 대비와 같은 작은 원형(16px)으로 — 위치 이동에는 절대 transition 을 걸지 않는다(색만 허용) */
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:var(--acc);border:none;box-shadow:none;margin-top:-6px;   /* (16-4)/2 — 썸 중심을 트랙 중심에 맞춤 */
+  transition:background var(--t-fast);
+}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--acc);border:none;box-shadow:none;
+  transition:background var(--t-fast)}
+/* 클릭/눌림 시 네이티브 강조색 제거 — 배경을 항상 같은 값으로 고정. 키보드 포커스만 outline 으로 남긴다 */
+input[type=range]:focus{outline:none}
+input[type=range]:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+input[type=range]::-webkit-slider-thumb:active,input[type=range]::-webkit-slider-thumb:hover{background:var(--acc);box-shadow:none}
+input[type=range]::-moz-range-thumb:active,input[type=range]::-moz-range-thumb:hover{background:var(--acc);box-shadow:none}
+/* 배속 슬라이더 스톱 틱 — 트랙 위 절대배치 점(양 끝 스톱은 JS 에서 생성하지 않는다) */
+.ratewrap{position:relative}
+.ratewrap input[type=range]{display:block} /* inline 베이스라인 여백이 틱 세로 중심을 밀어낸다 */
+.ratewrap .tick{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;
+  background:var(--ink-3);opacity:.5;transform:translate(-50%,-50%);pointer-events:none;
+  transition:background .35s var(--ease), opacity .35s var(--ease)}
+.ratewrap .tick.on{background:var(--acc);opacity:1}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 
 /* accordion */
@@ -310,13 +404,20 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .empty .big{font-size:var(--f28);margin-bottom:8px;opacity:.5}
 
 /* ===== bottom nav ===== */
+/* iOS Safari 는 URL바 수축/확장 중 fixed 요소를 레이아웃 뷰포트 기준으로 재계산하며
+   한 프레임 어긋나 하단에 공백이 뜬다(알려진 버그) — translateZ(0)로 별도 컴포지팅 레이어를 만들면
+   그 재계산에서 제외돼 방지된다. bottom:0 + safe-area 패딩은 이미 표준 패턴 */
 .nav{
   position:fixed;left:0;right:0;bottom:0;z-index:50;
-  background:var(--nav-bg);backdrop-filter:saturate(180%) blur(20px);
-  -webkit-backdrop-filter:saturate(180%) blur(20px);
-  border-top:1px solid var(--line);
+  background:var(--glass-bg);backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
+  border-top:1px solid var(--glass-line);
+  box-shadow:inset 0 1px 0 var(--glass-hi);
   padding-bottom:env(safe-area-inset-bottom);
+  transform:translateZ(0);
 }
+.nav::before{content:'';position:absolute;left:0;right:0;top:0;height:40%;
+  background:linear-gradient(to bottom, rgba(255,255,255,.18), transparent);pointer-events:none}
 .nav .ni{max-width:760px;margin:0 auto;display:flex}
 .nav button{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:3px;color:var(--ink-3);font-size:var(--f11);font-weight:600;
@@ -331,31 +432,119 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   background:var(--card-2);border:1px solid var(--line);font-size:var(--f12);font-weight:600;gap:5px;
   transition:background var(--t-fast), color var(--t-fast)}
 .pill.on{background:var(--acc);color:#fff;border-color:transparent}
-/* 월 달력 — 학습한 날을 채우고, 탭하면 그 날 회고를 연다 */
+/* 오답·통계 필터 전환 FLIP 높이 모프(js/plan.js switchFilter) 대상 — height:auto 일 때는 아무것도 안 자른다 */
+#review-body{overflow:clip}
+/* 월 달력 — 학습한 날을 채우고, 탭하면 그 날 회고를 연다.
+   화살표·라벨·요일행은 전환 중 완전 정지 — gridwrap(날짜 셀 영역)만 clip 뷰포트로 캐러셀+높이 모프를 담당 */
+.gridwrap{position:relative;overflow:clip;touch-action:pan-y}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .hd{text-align:center;font-size:var(--f11);color:var(--ink-3);padding:2px 0 4px}
 .cal .d{min-height:44px;border-radius:var(--r-mini);background:var(--card-2);border:1px solid var(--line);
   display:flex;align-items:center;justify-content:center;font-size:var(--f12);font-weight:600;
-  color:var(--ink-2);transition:background var(--t-fast), color var(--t-fast)}
-.cal .d.done{background:var(--ok);color:#fff;border-color:transparent}
+  color:var(--ink-2);transition:background var(--t-fast), color var(--t-fast),
+    transform var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease)}
+/* 저채도 파스텔 필 + --acc 텍스트 — .cal .d.sel 이 이미 쓰는 것과 같은 검증된 조합(대비 확보) */
+.cal .d.done{background:var(--cal-done);color:var(--acc);border-color:transparent}
 .cal .d.today{border-color:var(--acc);border-width:2px}
 .cal .d.fut{opacity:.4}
 .cal .d.blank{visibility:hidden;pointer-events:none}
-.cal .d.sel{outline:2px solid var(--acc);outline-offset:2px}
-.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.wk .d{aspect-ratio:1;border-radius:var(--r-mini);background:var(--card-2);border:1px solid var(--line);
-  display:flex;align-items:center;justify-content:center;font-size:var(--f11);font-weight:600;color:var(--ink-3)}
-.wk .d.done{background:var(--ok);color:#fff;border-color:transparent}
-.wk .d.today{border-color:var(--acc);border-width:2px;color:var(--acc)}
-.wk .d.fut{opacity:.45}
+/* 선택 셀 — 연한 파란 배경 틴트 + 침범 없는 확대(테두리 없음).
+   scale 상한: .cal 폭은 .shell max-width(760) 캡에서 가장 커진다 —
+   760 - 페이지 side*2(32) - 카드 pad*2(36) - 카드 border*2(2) = 690 → (690 - gap*6(30))/7열 ≈ 94.3px 셀.
+   (94.3+5)/94.3 ≈ 1.053 이 침범 없는 상한 — 여유를 두고 1.05 채택 */
+.cal .d.sel{background:var(--acc-soft);color:var(--acc);font-weight:700;
+  transform:scale(1.05);box-shadow:0 2px 6px rgba(0,0,0,.16);position:relative;z-index:1}
+/* done + sel 동시 — .done 과 .sel 은 클래스 3개로 특이도가 같아 소스 순서(.sel 이 뒤)가 이기면서
+   학습 표시가 선택 시 사라지는 충돌이 있었다. 클래스 4개로 명시해 done 의 색은 유지하고
+   sel 의 확대·글꼴 굵기(선택 구분은 이걸로 충분 — 색은 굳이 안 바꾼다)만 얹는다 */
+.cal .d.done.sel{background:var(--cal-done);color:var(--acc);font-weight:700;
+  transform:scale(1.05);box-shadow:0 2px 6px rgba(0,0,0,.16);position:relative;z-index:1}
 
+/* 회고 카드 슬라이드 래퍼 — 달력 카드 바로 아래에서 접히고 펼쳐진다 (.acc 아코디언과 같은 height:auto 기법).
+   그림자는 래퍼가 진다 — overflow:clip 은 자신의 box-shadow 는 자르지 않고 자식(카드)의 그림자만
+   사각으로 잘라 네 꼭짓점 음영을 남기기 때문. 전환은 .3s 로 --t-med(.24s)보다 살짝 길게 */
+.daywrap{overflow:clip;height:0;margin-bottom:0;visibility:hidden;border-radius:var(--r-card);
+  transition:height .3s var(--ease), margin-bottom .3s var(--ease), visibility .3s, box-shadow .1s var(--ease)}
+/* 닫힘(위 규칙)은 그림자를 .1s 로 조기 소멸 — 안 그러면 height 가 0 에 수렴하는 마지막 프레임에
+   잔여 그림자가 얇은 띠로 응축돼 선처럼 번쩍인다. 열림은 이 규칙이 transition 을 다시 선언해 .3s 유지 */
+.daywrap.open{height:auto;margin-bottom:var(--gap);visibility:visible;box-shadow:var(--shadow);
+  transition:height .3s var(--ease), margin-bottom .3s var(--ease), visibility .3s, box-shadow .3s var(--ease)}
+/* 이중 간격 방지 — 바깥 margin-bottom 을 wrap 이 대신 지므로 안쪽 카드는 0. 그림자는 래퍼로 옮겼으니 끔.
+   재질만 유리로 교체(열림/닫힘 타이밍은 그대로) — inset 하이라이트 + overflow:hidden 으로 스페큘러 글로스를 모서리 안에 클립 */
+.daywrap > .card{margin-bottom:0;opacity:0;transform:translateY(-8px);position:relative;overflow:hidden;
+  background:var(--glass-bg);border-color:var(--glass-line);
+  backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--glass-hi);
+  transition:transform .3s var(--ease), opacity .3s var(--ease)}
+.daywrap.open > .card{opacity:1;transform:translateY(0)}
+.daywrap > .card::before{content:'';position:absolute;left:0;right:0;top:0;height:50%;
+  background:linear-gradient(to bottom, rgba(255,255,255,.16), transparent);pointer-events:none}
+/* 월 전환 캐러셀 — 옛 내용(.calold, 절대배치)은 퇴장, 새 내용(.calnew, 보통 흐름)은 입장.
+   페이드 없이 순수 이동만 — 다음 달은 새 것이 오른쪽에서 들어오고 옛 것은 왼쪽으로 밀려난다(이전 달은 반대) */
+.calold{position:absolute;top:0;left:0;width:100%}
+/* 스와이프 중 옆에서 따라 들어오는 이웃 달 — 위치는 transform(±100%)에 담는다(left 는 항상 0) */
+.calnb{position:absolute;top:0;left:0;width:100%}
+/* 이음새 간격 12px — 셀 gap(5px)보다 조금 넓게, 드래그 경로(SEAM, js/app.js)와 질감 통일 */
+@keyframes cal-sl-l{from{transform:translateX(calc(100% + 12px))}to{transform:translateX(0)}}
+@keyframes cal-sl-r{from{transform:translateX(calc(-100% - 12px))}to{transform:translateX(0)}}
+@keyframes cal-out-l{from{transform:translateX(0)}to{transform:translateX(calc(-100% - 12px))}}
+@keyframes cal-out-r{from{transform:translateX(0)}to{transform:translateX(calc(100% + 12px))}}
+.sl-l{animation:cal-sl-l .5s var(--ease-out)}
+.sl-r{animation:cal-sl-r .5s var(--ease-out)}
+.slout-l{animation:cal-out-l .5s var(--ease-out)}
+.slout-r{animation:cal-out-r .5s var(--ease-out)}
+
+/* 월 라벨 글자 롤 — [연도 digit×4]["년 " 고정]["월 digit×1-2]["월" 고정].
+   "년"/"월"(.cchlit)은 절대 애니메이션 없는 정적 span — 두 그룹(.cgroup)은 서로 독립이라 같이 움직이지 않는다.
+   digit 슬롯(.cch)은 고정폭 1ch(tabular-nums) — 연도 자리가 바뀌어도 옆 슬롯이 밀리지 않는다.
+   월 자릿수가 1↔2로 바뀔 때만 슬롯 자체가 폭 0↔1ch 로 열리고/닫힌다(width 전환) */
+.callabel{display:inline-flex;align-items:baseline;font-weight:700}
+.cgroup{display:inline-flex}
+.cchlit{display:inline-block}
+.cch{display:inline-block;position:relative;overflow:clip;text-align:center;
+  width:1ch;font-variant-numeric:tabular-nums;transition:width .4s var(--ease-out)}
+.cchcur{display:inline-block}
+.cchcur.ch-l{animation:ch-in-l .4s var(--ease-out)}
+.cchcur.ch-r{animation:ch-in-r .4s var(--ease-out)}
+.cchold{position:absolute;top:0;left:0;display:inline-block}
+.cchold.chout-l{animation:ch-out-l .4s var(--ease-out)}
+.cchold.chout-r{animation:ch-out-r .4s var(--ease-out)}
+@keyframes ch-in-l{from{transform:translateX(.7em)}to{transform:translateX(0)}}
+@keyframes ch-in-r{from{transform:translateX(-.7em)}to{transform:translateX(0)}}
+@keyframes ch-out-l{from{transform:translateX(0)}to{transform:translateX(-.7em)}}
+@keyframes ch-out-r{from{transform:translateX(0)}to{transform:translateX(.7em)}}
 /* ===== motion ===== */
 /* 드릴·단어장은 문항 단위로 DOM을 갈아끼우므로 카드 등장에만 페이드를 준다.
    목록 페이지 전체에 걸면 체크박스 토글 재렌더마다 화면이 깜빡인다. */
 [data-page="drill"] .card,[data-page="vocab"] .card{animation:fade var(--t-med) var(--ease)}
+/* 공용 리빌 — 즉시 등장하던 대체 콘텐츠(버튼→본문, hidden 해제 블록 등)에 붙이는 단일 클래스 */
+.rv{animation:fade var(--t-med) var(--ease)}
+/* 오답·통계 페이지는 필터 전환마다 카드들이 한꺼번에 다시 rv 페이드된다 — fade 의 translateY(6px)가
+   컨테이너 높이 모프(switchFilter)와 겹쳐 통통 튀어 보인다. 여기서만 opacity 전용으로 낮춘다 */
+@keyframes fade-o{from{opacity:0}to{opacity:1}}
+#review-body .rv{animation-name:fade-o}
 button.lrow{transition:background var(--t-fast)}
 button.lrow:active{background:var(--card-2)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
     transition-duration:.01ms!important}
 }
+
+/* backdrop-filter 미지원 폴백 — 유리 3곳을 불투명 --card 로 강하 */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .nav, .phead, .daywrap > .card{background:var(--card)}
+}
+
+/* ===== 단어 플래시카드 ===== */
+/* 앞/뒤 면을 grid 로 같은 셀에 겹쳐 쌓는다 — 절대배치+고정높이 없이 더 긴 쪽에 자동으로 맞춰진다.
+   perspective 는 회전하는 자식(.fc-inner)의 부모(.flashcard)에 걸어야 입체감이 생긴다 */
+.flashcard{perspective:1200px;touch-action:pan-y}
+.fc-inner{display:grid;transition:transform .5s var(--ease-out);transform-style:preserve-3d}
+.flashcard.flipped .fc-inner{transform:rotateY(180deg)}
+.fc-face{grid-area:1/1;margin-bottom:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.fc-back{transform:rotateY(180deg)}
+/* 판정 후 다음 카드 입장 — 스와이프/버튼 방향과 같은 쪽에서 들어온다 */
+@keyframes fc-in-l{from{transform:translateX(-24px);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes fc-in-r{from{transform:translateX(24px);opacity:0}to{transform:translateX(0);opacity:1}}
+.fc-in-l{animation:fc-in-l var(--t-med) var(--ease)}
+.fc-in-r{animation:fc-in-r var(--t-med) var(--ease)}

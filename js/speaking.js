@@ -99,11 +99,23 @@
     }
     ctx.body.appendChild(recCard);
 
-    /* 정답 공개 + 자기평가 */
+    /* 정답 공개 + 자기평가 — 모의고사 중에는 원문 공개를 봉인한다(정답을 시험 도중 보게 되는 것을 막는다).
+       ASR 자동 채점 점수가 있으면 그걸로, 없으면 밴드는 모의 결과 화면에서 몰아서 자기평가('자기평가 대기') */
     var evalCard = card(null);
     var revealBtn = el('button', {
-      class: 'btn pri wide', text: '원문 확인하고 자기평가',
-      onclick: function () { if (!revealed) { revealed = true; showEval(); } }
+      class: 'btn pri wide', text: ctx.mode === 'mock' ? '다음' : '원문 확인하고 자기평가',
+      onclick: function () {
+        if (revealed) return;
+        revealed = true;
+        if (ctx.mode === 'mock') {
+          Eng.TTS.cancel();
+          if (Eng.Rec.active()) Eng.Rec.stop(function () {});
+          var autoBand = score != null ? (score >= 0.9 ? 6 : score >= 0.6 ? 4.5 : 2.5) : null;
+          ctx.done(item, { total: 0, correct: 0, details: [], band: autoBand, self: autoBand == null });
+          return;
+        }
+        showEval();
+      }
     });
     evalCard.appendChild(revealBtn);
     ctx.body.appendChild(evalCard);
@@ -338,6 +350,13 @@
           if (url) { after.insertBefore(el('audio', { controls: true, src: url, style: 'width:100%;margin-bottom:var(--gap)' }), after.firstChild); }
         });
       }
+      /* 모의고사 중에는 체크리스트 자기평가(=루브릭 노출)를 봉인 — 밴드는 결과 화면에서 몰아서 자기평가한다 */
+      if (ctx.mode === 'mock') {
+        after.appendChild(el('div', { class: 'banner info' }, '녹음 완료. 자기평가는 모의고사 결과 화면에서 진행합니다.'));
+        Eng.TTS.cancel();
+        ctx.done(item, { total: 0, correct: 0, details: [], band: null, self: true });
+        return;
+      }
       showEval();
     }
 
@@ -362,7 +381,7 @@
       var slider = el('input', { type: 'range', min: '1', max: '6', step: '0.5', value: '4' });
       function sync() {
         var k = checks.filter(function (x) { return x.checked; }).length;
-        slider.value = String(Band.roundHalf(2.5 + (k / checks.length) * 3.5));
+        slider.value = String(Band.fromChecklist(k, checks.length));
         out.firstChild.textContent = Number(slider.value).toFixed(1);
       }
       checks.forEach(function (x) { x.addEventListener('change', sync); });

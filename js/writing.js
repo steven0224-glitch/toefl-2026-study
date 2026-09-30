@@ -124,6 +124,14 @@
 
       if (timedOut) ctx.body.appendChild(el('div', { class: 'banner warn' }, '시간이 종료되어 자동 제출되었습니다.'));
 
+      /* 모의고사 중에는 모범답안·자기평가를 봉인 — 그대로 두면 이 태스크의 정답을 시험 도중 보게 된다(bas 의 :62 와 같은 원칙).
+         밴드는 모의 결과 화면에서 몰아서 자기평가한다(mock.js report() 의 '자기평가 대기' 처리) */
+      if (ctx.mode === 'mock') {
+        ctx.body.appendChild(el('div', { class: 'banner info' }, '제출되었습니다. 모범답안과 자기평가는 모의고사 결과 화면에서 진행합니다.'));
+        ctx.done(item, { total: 0, correct: 0, details: [], band: null, self: true });
+        return;
+      }
+
       /* 요구사항 키워드 체크 */
       if (o.reqCheck) {
         var rc = card('요구사항 충족 점검');
@@ -160,8 +168,7 @@
       var slider = el('input', { type: 'range', min: '1', max: '6', step: '0.5', value: '4' });
       function syncBand() {
         var checked = checks.filter(function (c) { return c.checked; }).length;
-        var auto = 2.5 + (checked / checks.length) * 3.5;
-        slider.value = String(Band.roundHalf(auto));
+        slider.value = String(Band.fromChecklist(checked, checks.length));
         bandOut.firstChild.textContent = Number(slider.value).toFixed(1);
       }
       checks.forEach(function (c) { c.addEventListener('change', syncBand); });

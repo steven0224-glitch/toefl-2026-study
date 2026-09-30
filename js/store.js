@@ -11,10 +11,11 @@
       streak: { last: null, days: 0, history: {} },
       progress: {},   // itemId -> {seen, correct, total, last}
       errors: [],     // {ts, section, type, itemId, qIdx, my, ans, tag, q}
-      plan: { startDate: null, checks: {} },
+      plan: { startDate: null, checks: {}, daily: {} },   // daily: 날짜별 루틴 체크 {dateKey:{p0:true,...}}
       mocks: [],
       writings: [],
       vocabBox: {},
+      vocabDaily: {},  // 날짜별 오늘 학습한 단어 카드 수 {dateKey: n} — 단어장·플래시카드 공용
       typing: [],     // 타이핑 스프린트 {ts, wpm, acc}
       readWpm: [],    // AP 지문 읽기 속도(wpm) 최근 기록
       srs: {},        // 간격 복습 itemId -> {box, due} — 오답·찍맞 문항의 라이트너 스케줄
@@ -38,6 +39,7 @@
     });
     if (!o.streak.history || typeof o.streak.history !== 'object') o.streak.history = {};
     if (!o.plan.checks || typeof o.plan.checks !== 'object') o.plan.checks = {};
+    if (!o.plan.daily || typeof o.plan.daily !== 'object') o.plan.daily = {};
     return o;
   }
 
@@ -139,6 +141,17 @@
     }
     st.history[t] = (st.history[t] || 0) + (n || 1);
     save();
+  }
+
+  /* 단어 카드 1장 판정 — 단어장·플래시카드 공용, 오늘 학습한 카드 수 집계(오답·통계 탭) */
+  function touchVocab() {
+    var t = today();
+    S.vocabDaily[t] = (S.vocabDaily[t] || 0) + 1;
+  }
+  /* touchVocab 롤백 — 플래시카드 '이전 카드' 되돌리기 */
+  function untouchVocab() {
+    var t = today();
+    S.vocabDaily[t] = Math.max(0, (S.vocabDaily[t] || 0) - 1);
   }
 
   /* 문항 정오답 누적 */
@@ -315,7 +328,7 @@
 
   window.Store = {
     S: S, save: save, today: today, dayDiff: dayDiff, planWeek: planWeek,
-    touchStreak: touchStreak, recordAnswer: recordAnswer, markSeen: markSeen,
+    touchStreak: touchStreak, touchVocab: touchVocab, untouchVocab: untouchVocab, recordAnswer: recordAnswer, markSeen: markSeen,
     addError: addError, addSession: addSession, srsUpdate: srsUpdate, srsDue: srsDue,
     pick: pick, sectionProgress: sectionProgress,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset,

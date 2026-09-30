@@ -1,17 +1,17 @@
 /* sw.js — 오프라인 프리캐시. https 배포에서만 등록된다(app.js boot).
    앱 갱신 절차: index.html 의 ?v=N 과 아래 V 를 같이 올리고 배포 —
    sw.js 바이트가 바뀌면 브라우저가 새 SW 를 설치하고 옛 캐시를 지운다. */
-var V = 'toefl-v17';
+var V = 'toefl-v51';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png',
-  './css/app.css?v=17',
-  './data/guides.js?v=17', './data/reading_ctw.js?v=17', './data/reading_ridl.js?v=17',
-  './data/reading_ap.js?v=17', './data/listening.js?v=17', './data/writing.js?v=17',
-  './data/speaking.js?v=17', './data/vocab.js?v=17',
-  './js/store.js?v=17', './js/engines.js?v=17', './js/band.js?v=17', './js/drills.js?v=17',
-  './js/reading.js?v=17', './js/listening.js?v=17', './js/writing.js?v=17',
-  './js/speaking.js?v=17', './js/mock.js?v=17', './js/plan.js?v=17', './js/app.js?v=17'
+  './css/app.css?v=51',
+  './data/guides.js?v=51', './data/reading_ctw.js?v=51', './data/reading_ridl.js?v=51',
+  './data/reading_ap.js?v=51', './data/listening.js?v=51', './data/writing.js?v=51',
+  './data/speaking.js?v=51', './data/vocab.js?v=51',
+  './js/store.js?v=51', './js/engines.js?v=51', './js/band.js?v=51', './js/drills.js?v=51',
+  './js/reading.js?v=51', './js/listening.js?v=51', './js/writing.js?v=51',
+  './js/speaking.js?v=51', './js/mock.js?v=51', './js/plan.js?v=51', './js/app.js?v=51'
 ];
 
 self.addEventListener('install', function (e) {

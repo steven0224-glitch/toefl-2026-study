@@ -70,6 +70,17 @@
     return c;
   }
 
+  /* 대화 턴 목록 마크업 — conv 렌더러의 사전 스크립트(fallback)·사후 대조(transcript) 두 분기가 공유 */
+  function turnsNode(turns) {
+    var tn = el('div');
+    turns.forEach(function (t) {
+      tn.appendChild(el('div', { class: 'turn ' + (t.s === 'A' ? 'a' : 'b') }, [
+        el('span', { class: 'av', text: t.s }), el('span', { class: 'tx en', text: t.t })
+      ]));
+    });
+    return tn;
+  }
+
   /* ============ Listen and Choose a Response ============ */
   Drills.renderers.respond = function (item, ctx) {
     var b = noVoiceBanner(); if (b) ctx.body.appendChild(b);
@@ -84,7 +95,7 @@
     });
     ctx.body.appendChild(ac.node);
 
-    var qbox = el('div');
+    var qbox = el('div', { class: 'rv' });
     qbox.hidden = true;
     ctx.body.appendChild(qbox);
 
@@ -145,15 +156,8 @@
     });
     var live = el('div', { class: 'meta', style: 'text-align:center;margin-top:8px' });
     ac.node.appendChild(live);
-    fallbackScript(ac.node, function () {
-      var tn = el('div');
-      item.turns.forEach(function (t) {
-        tn.appendChild(el('div', { class: 'turn ' + (t.s === 'A' ? 'a' : 'b') }, [
-          el('span', { class: 'av', text: t.s }), el('span', { class: 'tx en', text: t.t })
-        ]));
-      });
-      return tn;
-    }, function () { if (!played) { played = true; showQs(); } });
+    fallbackScript(ac.node, function () { return turnsNode(item.turns); },
+      function () { if (!played) { played = true; showQs(); } });
     ctx.body.appendChild(ac.node);
     var host = el('div');
     ctx.body.appendChild(host);
@@ -165,15 +169,7 @@
         ctx: { body: host, mode: ctx.mode, type: 'conv' }, qs: item.qs,
         tagOf: function () { return 'conv'; },
         onAllDone: function (details) {
-          if (ctx.mode !== 'mock') {
-            var tn = el('div');
-            item.turns.forEach(function (t) {
-              tn.appendChild(el('div', { class: 'turn ' + (t.s === 'A' ? 'a' : 'b') }, [
-                el('span', { class: 'av', text: t.s }), el('span', { class: 'tx en', text: t.t })
-              ]));
-            });
-            host.appendChild(transcriptCard('대화 스크립트', tn));
-          }
+          if (ctx.mode !== 'mock') host.appendChild(transcriptCard('대화 스크립트', turnsNode(item.turns)));
           ctx.done(item, Drills.summarize(details));
         }
       });
@@ -294,7 +290,7 @@
         text: '지난 노트 보기 (' + new Date(prev.ts).toLocaleDateString('ko-KR') + ')',
         onclick: function (e) {
           e.currentTarget.remove();
-          pv.appendChild(el('div', { class: 'passage', style: 'margin-top:8px;white-space:pre-wrap', text: prev.text }));
+          pv.appendChild(el('div', { class: 'passage rv', style: 'margin-top:8px;white-space:pre-wrap', text: prev.text }));
         }
       }));
       nc.appendChild(pv);
